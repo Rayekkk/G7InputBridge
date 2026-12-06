@@ -126,18 +126,25 @@ static void CALLBACK OnDevice(GameInputCallbackToken,void* opaque,IGameInputDevi
 API HRESULT __cdecl g7_enumerate(G7Info* items,uint32_t capacity,uint32_t* count) noexcept {
     if(!items || !count || capacity>16)return E_INVALIDARG;*count=0;
     try {
-        std::unique_ptr<Context> context;HRESULT hr=Create(context);if(FAILED(hr))return hr;
-        Inventory inventory;GameInputCallbackToken token{};
-        hr=context->api->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,
-            GameInputBlockingEnumeration,&inventory,OnDevice,&token);
-        if(FAILED(hr))return hr;
-        context->api->StopCallback(token);context->api->UnregisterCallback(token);
-        std::lock_guard lock(inventory.mutex);
         // GIP discovery must not depend on Microsoft's synthesized XInput HID
         // child, because HidHide intentionally hides that child from games.
         auto direct=G7Native::ListGipDevices();
+        Inventory inventory;
+        // With a GIP root present, GameInput is not asked at all: its blocking enumeration can stall
+        // indefinitely in the SYSTEM service (seen with the Wuchang 10A7 on its cable), and every
+        // GameInput view of a session identity would be replaced by the direct GIP item anyway.
+        // Only the XInput-mode receiver (100A) still needs GameInput enumeration.
+        if(direct.empty()) {
+            std::unique_ptr<Context> context;HRESULT hr=Create(context);if(FAILED(hr))return hr;
+            GameInputCallbackToken token{};
+            hr=context->api->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,
+                GameInputBlockingEnumeration,&inventory,OnDevice,&token);
+            if(FAILED(hr))return hr;
+            context->api->StopCallback(token);context->api->UnregisterCallback(token);
+        }
+        std::lock_guard lock(inventory.mutex);
         if(!direct.empty()) {
-            // The direct GIP item replaces every GameInput view of a session identity (106B, 1004 or 1003),
+            // The direct GIP item replaces every GameInput view of a session identity (106B, 1004, 1003, 10A8 or 10A7),
             // otherwise the service sees the same controller twice and waits forever.
             std::erase_if(inventory.items,[](auto const& x){return G7Native::IsSessionProduct(x.product);});
             for(auto const& root:direct) {
