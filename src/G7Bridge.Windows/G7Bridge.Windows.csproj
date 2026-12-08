@@ -13,7 +13,7 @@
     <AssemblyName>G7InputBridge</AssemblyName>
     <ApplicationIcon>../../assets/G7InputBridge.ico</ApplicationIcon>
     <Product>G7 InputBridge</Product>
-    <Company>Rayekkk</Company>
+    <Company>Rayek</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>false</PublishSingleFile>

@@ -18,7 +18,7 @@ Over the 2.4 GHz receiver or the USB cable. No GameSir Nexus running, no firmwar
 </div>
 
 > [!IMPORTANT]
-> **This is a fork.** G7 InputBridge is based on [G7 Bridge by link007113](https://github.com/link007113/G7Bridge) (MIT) and is maintained separately by Rayekkk. It has its own name, installer, Windows service and virtual controller, and it replaces G7 Bridge rather than running next to it: setup removes an earlier G7 Bridge first. Please report problems with this version [here](https://github.com/Rayekkk/G7InputBridge/issues), not in the original repository.
+> **This is a fork.** G7 InputBridge is based on [G7 Bridge by link007113](https://github.com/link007113/G7Bridge) (MIT) and is maintained separately by Rayek. It has its own name, installer, Windows service and virtual controller, and it replaces G7 Bridge rather than running next to it: setup removes an earlier G7 Bridge first. Please report problems with this version [here](https://github.com/Rayekkk/G7InputBridge/issues), not in the original repository.
 
 ---
 
@@ -234,6 +234,6 @@ Component licences are listed in [DEPENDENCIES.md](DEPENDENCIES.md), and the Gam
 
 ## License
 
-MIT - see [LICENSE](LICENSE), which keeps the copyright of both G7 InputBridge (Rayekkk) and G7 Bridge (link007113). Bundled components keep their own licences.
+MIT - see [LICENSE](LICENSE), which keeps the copyright of both G7 InputBridge (Rayek) and G7 Bridge (link007113). Bundled components keep their own licences.
 
 GameSir, Steam, Steam Controller, Xbox and Windows are trademarks of their respective owners. Not affiliated with or endorsed by GameSir, Valve, Microsoft or Nefarius.

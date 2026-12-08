@@ -76,7 +76,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         OpenLogs.Content=L.Text("Open log folder","Logmap openen");
         DiagnosticsNote.Text=L.Text("Diagnostics contain device identifiers and recent service messages; review them before sharing.","De diagnose bevat apparaat-ID's en recente dienstberichten; bekijk die voordat je ze deelt.");
         AboutHeading.Text=L.Text("About","Over");
-        About.Inlines.Add(new Run($"G7 InputBridge {Updater.Current.ToString(3)} · Rayekkk · "));
+        About.Inlines.Add(new Run($"G7 InputBridge {Updater.Current.ToString(3)} · Rayek · "));
         var link=new Hyperlink(new Run("GitHub")){NavigateUri=new Uri("https://github.com/"+UpdateCheck.Repository)};
         link.RequestNavigate+=(_,e)=>{Open(e.Uri.AbsoluteUri);e.Handled=true;};
         About.Inlines.Add(link);
