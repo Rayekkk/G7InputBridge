@@ -36,6 +36,7 @@ G7 Bridge proved the idea: a G7 Pro on its receiver can become a virtual Steam C
 ### More of the controller
 - **USB cable support**: the controller on its cable (`3537:1003`) works like the receiver. With both plugged in, the bridge uses the one the controller is on.
 - **Newer receivers**: the GIP identity `3537:1004` of the White Trimode dock.
+- **Wuchang edition**: the G7 Pro Wuchang edition on its receiver (`3537:10A8`) and on its cable (`3537:10A7`).
 - **Controller settings stored in the pad**: polling rate, motor strength, sleep timer, dock light, wake on lift and firmware version, read and written the way Nexus does, each change read back to confirm it.
 - **Faster input**: sticks are read every 2 ms (about 500 reports a second to Steam instead of 125), and standard buttons that your profile does not remap come from the Windows reading, 5 to 12 ms earlier.
 
@@ -90,7 +91,7 @@ Not implemented: trigger vibration and trackpad haptics (the G7 Pro has no track
 | **Rights** | Administrator only during setup |
 | **Tested on** | G7 Pro White Trimode, firmware 2.5.1, on its `1004` dock and on the cable, Windows 11 |
 
-Supported USB identities: `3537:100A` (XInput mode) and the GIP identities `3537:106B`, `3537:1004` (receivers) and `3537:1003` (the controller on its cable). Other GameSir models are not supported.
+Supported USB identities: `3537:100A` (XInput mode) and the GIP identities `3537:106B`, `3537:1004`, `3537:10A8` (receivers) and `3537:1003`, `3537:10A7` (the controller on its cable); 10A8/10A7 are the G7 Pro Wuchang edition. Other GameSir models are not supported.
 
 ---
 
