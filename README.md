@@ -11,7 +11,7 @@
 
 **Windows app that turns the GameSir G7 Pro into a virtual Steam Controller.** Steam Input gets the gyro, the four extra buttons, rumble and battery, over the 2.4 GHz receiver or the USB cable. No GameSir Nexus running, no firmware changes, no Developer Mode.
 
-[Features](#features) · [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start) · [Common problems](#common-problems) · **[Full guide](docs/GUIDE.md)**
+[Features](#features) · [Requirements](#requirements) · [Installation](#installation) · [Quick start](#quick-start) · [Common problems](#common-problems) · [Documentation](#documentation)
 
 </div>
 
@@ -27,13 +27,21 @@
 
 ## Features
 
-- **[Gyro you can aim with](docs/GUIDE.md#gyro-calibration-and-steam-settings):** correct axes and scale, smooth at the controller's 62.5 Hz, with a smoothing setting and a calibration wizard.
-- **[Four extra buttons and Share](docs/GUIDE.md#controller-view):** L4, R4, L5, R5 and Share as separate inputs you can bind in Steam Input.
-- **[Rumble and battery](docs/GUIDE.md#settings):** both grip motors with adjustable strength, battery in the window and the tray with alerts at 20 % and 10 %.
-- **[Settings stored in the controller](docs/GUIDE.md#settings):** polling rate, motor strength, sleep timer, dock light and wake on lift, without Nexus.
-- **[Pause](docs/GUIDE.md#daily-use):** hold **View + Menu** for 2 s to give the controller back to games outside Steam.
-- **[Updates](docs/GUIDE.md#updates):** an optional daily check of this repository's releases, with the installer's SHA-256 checked.
-- **Three languages:** English, Polish and Dutch.
+| Feature | What you can do |
+|---|---|
+| **[Gyro you can aim with](docs/GUIDE.md#gyro-calibration-and-steam-settings)** | Aim with the gyro in Steam Input: correct axes and scale, smooth at the controller's 62.5 Hz, with **Gyro smoothing** and a calibration wizard |
+| **[Extra buttons and Share](docs/GUIDE.md#controller-view)** | Bind L4, R4, L5, R5 and Share as separate inputs in Steam Input |
+| **[Rumble and battery](docs/GUIDE.md#settings)** | Use both grip motors with **Vibration strength**, and see the battery in the window and the tray, with alerts at 20 % and 10 % |
+| **[Stored in the controller](docs/GUIDE.md#settings)** | Set polling rate, motor strength, sleep timer, dock light and wake on lift without Nexus |
+| **[Pause](docs/GUIDE.md#daily-use)** | Hold **View + Menu** for 2 s to give the controller back to games outside Steam |
+| **[Updates](docs/GUIDE.md#updates)** | An optional daily check of this repository's releases, with the installer's SHA-256 checked |
+| **[Languages](docs/GUIDE.md#using-g7-inputbridge)** | English, Polish and Dutch, following Windows or picked in **Settings** |
+
+Minimizing the window keeps the bridge running; closing it stops the bridge and gives the controller back.
+
+**Safety:** the bridge never flashes firmware and never changes button mappings. It writes only the settings stored in
+the controller, one value at a time, and reads each back. After repeated virtual-output failures it releases the
+physical controller. Uninstalling stops the service and removes its hiding rules; HidHide and the USB backend stay.
 
 ## Requirements
 
@@ -78,6 +86,14 @@ Setup is not code-signed, so Windows SmartScreen may warn on the first run: choo
 | A game outside Steam sees no controller | Pause the bridge (**View + Menu** for 2 s) or add the game to Steam |
 
 More answers are in the [full guide](docs/GUIDE.md#troubleshooting). Still stuck? Use **Settings → Save diagnostics** and attach the file to a [new issue](https://github.com/Rayekkk/G7InputBridge/issues). It contains device IDs, so look through it before posting it.
+
+## Documentation
+
+- [Guide](docs/GUIDE.md): the [controller view](docs/GUIDE.md#controller-view), [settings](docs/GUIDE.md#settings), [daily use](docs/GUIDE.md#daily-use) and [troubleshooting](docs/GUIDE.md#troubleshooting)
+- [Gyro calibration and Steam settings](docs/GUIDE.md#gyro-calibration-and-steam-settings): smoothing, calibration and recommended Steam Input values
+- [What's different from the original](docs/GUIDE.md#whats-different-from-the-original) and [what was tested](docs/GUIDE.md#what-was-tested)
+- [What setup installs](docs/GUIDE.md#what-setup-installs) and [how it works](docs/GUIDE.md#how-it-works): service, drivers, gyro reconstruction
+- [Building from source](docs/GUIDE.md#development), [build details](docs/BUILD.md), [changelog](CHANGELOG.md)
 
 ## AI disclosure
 
