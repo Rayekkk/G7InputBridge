@@ -60,6 +60,6 @@ The installer refuses an unrelated service that happens to use the same service 
 
 ## Release workflow
 
-The GitHub build workflow compiles and unit-tests the Windows app and setup. Installer execution and real controller behavior require separate, explicitly authorized manual acceptance. Feature changes go through a branch and draft pull request. Publish a release only after the installer has passed a manual install, use and uninstall with a real controller; build success alone is not that acceptance. Prereleases are never offered by the in-app updater.
+The GitHub build workflow compiles and unit-tests the Windows app and setup. Installer runs and real controller behavior are checked by hand. Feature changes go through a branch and draft pull request. A release is published only after the installer has passed a manual install, use and uninstall with a real controller; a successful build alone does not count. Prereleases are never offered by the in-app updater.
 
 Source code is MIT licensed. Keep all third-party notices when distributing the app. See [DEPENDENCIES.md](../DEPENDENCIES.md).

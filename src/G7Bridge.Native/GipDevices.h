@@ -40,4 +40,7 @@ inline std::vector<GipUsbDevice> ListGipDevices() {
     }
     return result;
 }
+inline bool HasGipDeviceAt(std::vector<GipUsbDevice> const& devices,const wchar_t* location) {
+    return std::any_of(devices.begin(),devices.end(),[&](auto const& d){return d.location==location;});
+}
 }

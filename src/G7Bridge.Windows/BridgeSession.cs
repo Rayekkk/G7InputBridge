@@ -363,7 +363,7 @@ internal sealed class BridgeSession : IAsyncDisposable
         var deadline=Stopwatch.StartNew();string? lastId=null,lastSeen=null;int stable=0;
         while(deadline.ElapsedMilliseconds<G7SessionSetup.ReenumerationTimeoutMilliseconds) {
             await Task.Delay(350,stop);
-            var devices=GameInputTransport.Enumerate().Where(d=>d.PhysicalKey==key).ToArray();
+            var devices=GameInputTransport.Enumerate(key).Where(d=>d.PhysicalKey==key).ToArray();
             var candidates=devices.Where(d=>G7DeviceCatalog.IsSessionIdentity(G7DeviceCatalog.Vendor,d.ProductId)).ToArray();
             var seen=devices.Length==0?"temporarily absent":string.Join(", ",devices.Select(d=>$"3537:{d.ProductId:X4}"));
             if(seen!=lastSeen){lastSeen=seen;Log?.Invoke("Windows devices at the same USB location: "+seen);}

@@ -15,7 +15,7 @@
 AppId={{32C4B260-3664-4A79-B827-1E41DDFD5652}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=Rayekkk
+AppPublisher=Rayek
 AppPublisherURL=https://github.com/Rayekkk/G7InputBridge
 AppSupportURL=https://github.com/Rayekkk/G7InputBridge/issues
 AppUpdatesURL=https://github.com/Rayekkk/G7InputBridge/releases
@@ -45,7 +45,7 @@ ShowLanguageDialog=no
 LanguageDetectionMethod=uilanguage
 UsePreviousLanguage=no
 VersionInfoVersion={#AppVersion}.0
-VersionInfoCompany=Rayekkk
+VersionInfoCompany=Rayek
 VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} Setup
 
