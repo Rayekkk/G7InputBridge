@@ -129,6 +129,9 @@ int main() {
     auto replacement=Aggregate(removedFactory->CreateGameController(firstProvider.as<C::IGameControllerProvider>()));
     check(static_cast<bool>(replacement) && removedFactory->Connected().size()==2,
         "A later provider creation is accepted after the previous sink was removed");
+    const std::vector<G7Native::GipUsbDevice> idleGip{{L"USB\\VID_3537&PID_10A8\\1",L"port-1"}};
+    check(G7Native::HasGipDeviceAt(idleGip,L"port-1"),"A GIP root at the selected USB location needs no GameInput enumeration");
+    check(!G7Native::HasGipDeviceAt(idleGip,L"port-2"),"A 100A receiver next to an idle GIP root is still enumerated through GameInput");
     std::cout<<total-failed<<'/'<<total<<" production-component offline tests passed (in-memory provider only).\n";
     return failed?1:0;
 }

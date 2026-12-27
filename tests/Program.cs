@@ -38,6 +38,17 @@ var tests = new (string Name, Action Body)[] {
         True(PhysicalHidePolicy.IsSelectedModel(id));True(G7DeviceCatalog.IsSessionIdentity(0x3537,0x1004));
         True(!PhysicalHidePolicy.IsSelectedModel(@"USB\VID_3537&PID_10040\X"));
     }),
+    ("The Wuchang edition's 10A8 receiver and 10A7 cable are session identities",()=>{
+        foreach(var (pid,text) in new[]{((ushort)0x10A8,"10A8"),((ushort)0x10A7,"10A7")})
+        {
+            var id=$@"USB\VID_3537&PID_{text}\0000959372F72EC3";
+            True(ReceiverPresence.IsReceiverRoot(id));True(ReceiverPresence.IsSessionRoot(id));
+            True(PhysicalHidePolicy.IsSelectedModel(id));True(PhysicalHidePolicy.IsSelectedModel($@"HID\VID_3537&PID_{text}&IG_00\x"));
+            True(G7DeviceCatalog.IsSessionIdentity(0x3537,pid));True(G7DeviceCatalog.IsSupported(0x3537,pid));
+            True(!PhysicalHidePolicy.IsSelectedModel($@"USB\VID_3537&PID_{text}0\X"));
+        }
+        True(!G7DeviceCatalog.IsSupported(0x3537,0x10A9));
+    }),
     ("The cabled 1003 controller is a session identity like its 1004 dock",()=>{
         const string id=@"USB\VID_3537&PID_1003\0000959372F72EC3";
         True(ReceiverPresence.IsReceiverRoot(id));True(ReceiverPresence.IsSessionRoot(id));

@@ -22,7 +22,7 @@ internal sealed class GameInputTransport : IControllerTransport
     private const string Library="G7Bridge.Native.dll";
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_rumble(IntPtr handle,ushort left,ushort right);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Unicode,ExactSpelling=true)] private static extern int g7_device_instance(IntPtr handle,StringBuilder instance,uint capacity);
-    [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_enumerate([Out] NativeInfo[] items,uint capacity,out uint count);
+    [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_enumerate([MarshalAs(UnmanagedType.LPWStr)] string location,[Out] NativeInfo[] items,uint capacity,out uint count);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Unicode,ExactSpelling=true)] private static extern int g7_open_v2(string id,out IntPtr handle,out NativeInfo info,out uint stage);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern void g7_close(IntPtr handle);
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl)] private static extern int g7_read(IntPtr handle,[Out] byte[] data,uint capacity,out uint id,out uint size,out ulong time,out ulong dropped);
@@ -48,9 +48,9 @@ internal sealed class GameInputTransport : IControllerTransport
     public string PhysicalKey { get; }
     public string InstanceId { get; }
 
-    public static IReadOnlyList<ControllerDevice> Enumerate()
+    public static IReadOnlyList<ControllerDevice> Enumerate(string location)
     {
-        var items=new NativeInfo[16];Check(g7_enumerate(items,16,out uint count),"GameInput-apparaten zoeken",runtimeOperation:true);
+        var items=new NativeInfo[16];Check(g7_enumerate(location,items,16,out uint count),"GameInput-apparaten zoeken",runtimeOperation:true);
         return items.Take((int)count).Where(d=>G7DeviceCatalog.IsSupported(d.Vendor,d.Product)).Select(d=>
             new ControllerDevice(d.Id,$"GameSir {d.Vendor:X4}:{d.Product:X4}, {(d.Id.StartsWith("GIP:",StringComparison.Ordinal)?"direct GIP input":"Windows GameInput")}",d.Product,"GameInput",d.Key)).ToArray();
     }

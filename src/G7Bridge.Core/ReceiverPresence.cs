@@ -5,7 +5,8 @@ namespace G7Bridge.Core;
 public static class ReceiverPresence
 {
     // 1003 is the controller itself on its USB cable (same serial as its 1004 dock, same GIP channel).
-    private static readonly string[] SessionRoots=[@"USB\VID_3537&PID_106B\",@"USB\VID_3537&PID_1004\",@"USB\VID_3537&PID_1003\"];
+    // 10A8/10A7 are the Wuchang edition's receiver and cable identities.
+    private static readonly string[] SessionRoots=[@"USB\VID_3537&PID_106B\",@"USB\VID_3537&PID_1004\",@"USB\VID_3537&PID_1003\",@"USB\VID_3537&PID_10A8\",@"USB\VID_3537&PID_10A7\"];
     private static readonly string[] Roots=[@"USB\VID_3537&PID_100A\",..SessionRoots];
     public static bool IsReceiverRoot(string instanceId)=>Roots.Any(root=>instanceId.StartsWith(root,StringComparison.OrdinalIgnoreCase));
     // The paired hiding rule lists the 106B session identity's children; it does not cover 100A.
