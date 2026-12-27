@@ -145,7 +145,9 @@ I tested G7 InputBridge 1.0.0 on my GameSir G7 Pro White Trimode, firmware 2.5.1
 - gyro calibration and the settings stored in the controller;
 - **Start with Windows** and an update from the app.
 
-The G7 Pro Wuchang edition was tested by its contributor, dGstone18, on its receiver (`10A8`) and its cable (`10A7`).
+A 1.1.0 test build also works on the same controller.
+
+The G7 Pro Wuchang edition was tested by its contributor, dGstone18, on its receiver (`10A8`) and its cable (`10A7`). That was before my later changes to it; the final 1.1.0 is not checked on that edition yet.
 
 Bluetooth is not supported. Other GameSir models are not supported yet. The checks of the original G7 Bridge, up to 1.3.0-rc.2, are in its [VALIDATION.md](https://github.com/link007113/G7Bridge/blob/main/docs/VALIDATION.md).
 
