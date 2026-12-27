@@ -12,7 +12,15 @@ namespace G7Native {
 // GIP session identities: 106B on the original dongle, 1004 on the white Trimode's dock
 // receiver, 1003 on that controller's USB cable (Windows binds all three as Xbox GIP devices).
 // The Wuchang edition uses 10A8 on its receiver and 10A7 on its USB cable.
-constexpr bool IsSessionProduct(uint16_t product) {return product==0x106B || product==0x1004 || product==0x1003 || product==0x10A8 || product==0x10A7;}
+// The only native list; G7DeviceCatalog.SessionProducts must match (tested).
+inline constexpr uint16_t SessionProducts[]={0x106B,0x1004,0x1003,0x10A8,0x10A7};
+constexpr bool IsSessionProduct(uint16_t product) {return std::find(std::begin(SessionProducts),std::end(SessionProducts),product)!=std::end(SessionProducts);}
+inline bool IsSessionRoot(const wchar_t* id) {
+    return std::any_of(std::begin(SessionProducts),std::end(SessionProducts),[&](uint16_t product) {
+        wchar_t prefix[32]{};swprintf_s(prefix,L"USB\\VID_3537&PID_%04X\\",product);
+        return _wcsnicmp(id,prefix,wcslen(prefix))==0;
+    });
+}
 struct GipUsbDevice {std::wstring instance,location;};
 inline std::vector<GipUsbDevice> ListGipDevices() {
     constexpr ULONG flags=CM_GETIDLIST_FILTER_ENUMERATOR|CM_GETIDLIST_FILTER_PRESENT;
@@ -29,8 +37,7 @@ inline std::vector<GipUsbDevice> ListGipDevices() {
     }
     std::vector<GipUsbDevice> result;
     for(const wchar_t* id=ids.data();*id;id+=wcslen(id)+1) {
-        constexpr const wchar_t* prefixes[]={L"USB\\VID_3537&PID_106B\\",L"USB\\VID_3537&PID_1004\\",L"USB\\VID_3537&PID_1003\\",L"USB\\VID_3537&PID_10A8\\",L"USB\\VID_3537&PID_10A7\\"};
-        if(std::none_of(std::begin(prefixes),std::end(prefixes),[&](const wchar_t* p){return _wcsnicmp(id,p,wcslen(p))==0;}))continue;
+        if(!IsSessionRoot(id))continue;
         DEVINST node{};if(CM_Locate_DevNodeW(&node,const_cast<wchar_t*>(id),CM_LOCATE_DEVNODE_NORMAL)!=CR_SUCCESS)continue;
         ULONG state{},problem{};
         if(CM_Get_DevNode_Status(&state,&problem,node,0)!=CR_SUCCESS || !(state&DN_STARTED) || problem)continue;

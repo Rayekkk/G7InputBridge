@@ -4,6 +4,15 @@
 
 - Support for the G7 Pro Wuchang edition on its receiver (`3537:10A8`) and its cable (`3537:10A7`), contributed by dGstone18
 - Fixed a start that could stall for about five minutes at "Waiting for the controller service" while Windows listed controllers
+- Fixed a preference that could jump back when it was changed while the start-up update check was still running
+- A damaged `service.json` no longer keeps the controller service from starting; it is set aside and the defaults are used
+- Closing the virtual controller is now time-limited as well, and one that is created too late is closed instead of staying next to the physical controller
+- Setup reports a HidHide installer that hangs instead of waiting forever, and takes ownership of its data folder
+- Opening the app while it is still closing now starts it again instead of doing nothing
+- Scrolling the settings page no longer changes the value that was just chosen, and long check box texts wrap
+- An in-app update waits for the app to close instead of asking you to close it
+- The tray icon keeps updating after a display scaling change and appears even when the app starts before the taskbar
+- Removed unused code and translated the remaining Dutch log messages
 
 ## 1.0.0 - 2026-11-30
 

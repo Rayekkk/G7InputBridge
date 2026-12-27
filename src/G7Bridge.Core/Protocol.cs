@@ -97,52 +97,19 @@ public static class TritonProtocol
     private static void W(byte[] p,int o,short value)=>BinaryPrimitives.WriteInt16LittleEndian(p.AsSpan(o),value);
 }
 
-public static class ButtonLearning
+public static class SettingsValidation
 {
-    public static IReadOnlyList<BitBinding> Candidates(IReadOnlyList<byte[]> released, IReadOnlyList<byte[]> held)
-    {
-        if(released.Count<8 || held.Count<8 || released.Concat(held).Any(p=>p.Length!=64 || p[0]!=0x10 || p[4]!=0xE0)) return [];
-        var result=new List<BitBinding>();
-        foreach(int offset in Offsets)
-            for(int bit=1;bit<=128;bit<<=1)
-            {
-                if(!DigitalBit(offset,bit))continue;
-                bool a=(released[0][offset]&bit)!=0,b=(held[0][offset]&bit)!=0;
-                if(a!=b && released.All(p=>((p[offset]&bit)!=0)==a) && held.All(p=>((p[offset]&bit)!=0)==b))
-                    result.Add(new(offset,(byte)bit,b));
-            }
-        return result;
-    }
-    public static PadButtons Apply(ReadOnlySpan<byte> report, IReadOnlyDictionary<PadButtons, BitBinding> bindings)
-    {
-        if(report.Length!=64 || report[0]!=0x10 || report[4]!=0xE0) return PadButtons.None;
-        PadButtons result=0;
-        foreach(var (button,b) in bindings)
-            if(DigitalBit(b.Offset,b.Mask) && (((report[b.Offset]&b.Mask)!=0)==b.ActiveHigh)) result|=button;
-        return result;
-    }
-    // Physical digital controls only. 59/60 are analog; 9..11 are post-remap.
-    public static readonly int[] Offsets=[55,56,57,58];
-    private static bool DigitalBit(int offset,int mask)=>mask!=0 && (mask&(mask-1))==0 &&
-        ((offset switch {55=>0xF0,56=>0xF3,57=>0x1B,58=>0x03,_=>0})&mask)!=0;
     public static void Validate(BridgeSettings settings)
     {
-        if(settings.Bindings is null || settings.GyroBias is not { Length:3 } || settings.AxisOrder is not { Length:3 } || settings.AxisSign is not { Length:3 })
-            throw new ArgumentException("Onvolledige instellingen.");
+        if(settings.GyroBias is not { Length:3 } || settings.AxisOrder is not { Length:3 } || settings.AxisSign is not { Length:3 })
+            throw new ArgumentException("Incomplete settings.");
         if(!double.IsFinite(settings.GyroCountsPerDps) || settings.GyroCountsPerDps<=0 || settings.GyroCountsPerDps>32768 ||
            !double.IsFinite(settings.GyroAlignXDegrees) || Math.Abs(settings.GyroAlignXDegrees)>45 ||
            !double.IsFinite(settings.GyroReconstructionMilliseconds) || settings.GyroReconstructionMilliseconds<0 || settings.GyroReconstructionMilliseconds>100 ||
            !double.IsFinite(settings.AccelCountsPerG) || settings.AccelCountsPerG<=0 || settings.AccelCountsPerG>65536 ||
            settings.GyroBias.Any(v=>!double.IsFinite(v) || Math.Abs(v)>32768) ||
            !settings.AxisOrder.Order().SequenceEqual(new[]{0,1,2}) || settings.AxisSign.Any(v=>v!=1 && v!=-1))
-            throw new ArgumentException("Ongeldige gyro-schaal, offset of asrichting.");
-        var used=new HashSet<(int,byte)>();
-        foreach(var (button,b) in settings.Bindings)
-        {
-            if(b is null || !Enum.IsDefined(button) || button==PadButtons.None || !DigitalBit(b.Offset,b.Mask))
-                throw new ArgumentException("Ongeldige knopkoppeling.");
-            if(!used.Add((b.Offset,b.Mask))) throw new ArgumentException("Dezelfde fysieke bit is aan meerdere knoppen gekoppeld.");
-        }
+            throw new ArgumentException("Invalid gyro scale, offset or axis order.");
     }
 }
 

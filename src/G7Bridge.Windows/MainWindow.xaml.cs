@@ -310,7 +310,7 @@ public partial class MainWindow : Window
         try {
             using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var release=await Updater.LatestAsync(cancel.Token);
-            preferences.LastCheck=DateTimeOffset.Now;preferences.Save();
+            AppPreferences.Update(p=>p.LastCheck=DateTimeOffset.Now);
             if(release is not null && UpdateCheck.IsNewer(Updater.Current,release.Version))ShowUpdate(release);
         } catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or JsonException) { /* offline: try next start */ }
     }
@@ -357,6 +357,8 @@ public partial class MainWindow : Window
         e.Cancel=true;
         if(closing)return; // a second close request waits for the first one
         closing=true;statusTimer.Stop();inputTimer.Stop();IsEnabled=false;
+        // From here a new start must not signal this window; Program waits and takes over instead.
+        showWait?.Unregister(null);showSignal?.Dispose();
         try {
             // Stop the service first: it owns the hiding rule, so this must not be skipped.
             await Task.Run(()=>{
@@ -369,7 +371,6 @@ public partial class MainWindow : Window
         try {if(controller is not null)await controller.StopAsync();} catch(Exception) { /* read-back monitor only */ }
         finally{
             tray?.Dispose();if(menuBitmap!=IntPtr.Zero)DeleteObject(menuBitmap);
-            showWait?.Unregister(null);showSignal?.Dispose();
             closeConfirmed=true;Close();System.Windows.Application.Current.Shutdown();
         }
     }
@@ -384,7 +385,7 @@ public partial class MainWindow : Window
         Diagram.Frame=new(true,new(PadButtons.A|PadButtons.L4|PadButtons.R5|PadButtons.RB|PadButtons.R3,-16384,8192,12000,-14000,24000,8000),120,PadButtons.L4,new(1311,-819,410,0,16384,0));
         LastPress.Text=L.Text("Last press: L4","Laatste knop: L4");BatteryText.Text="75%";
         Power.Content=L.Text("Turn off","Uitzetten");Pause.IsEnabled=true;
-        ShowUpdate(new(new(1,1,0),"v1.1.0","G7InputBridge-1.1.0-Setup-x64.exe",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,""));
+        ShowUpdate(Updater.PreviewRelease);
         RenderElement(Page,Width-16,Height-40,path);
         ShowPage(settingsPage:true);
         RenderElement(Page,Width-16,Height-40,Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!,Path.GetFileNameWithoutExtension(path)+"-settings.png"));

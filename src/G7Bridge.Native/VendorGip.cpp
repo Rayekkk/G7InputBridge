@@ -136,7 +136,7 @@ struct Factory : winrt::implements<Factory,Custom::ICustomGameControllerFactory>
             {std::lock_guard lock(mutex);++calls;}
             const auto vendor=provider.HardwareVendorId(),product=provider.HardwareProductId();
             {std::lock_guard lock(mutex);lastVendor=vendor;lastProduct=product;}
-            // This supplementary route is enabled only for Anthony's observed PID.
+            // This supplementary route is enabled only for the known session PIDs.
             if(vendor!=0x3537 || !IsSessionProduct(product)){std::lock_guard lock(mutex);++ignored;return nullptr;}
             auto gip=provider.try_as<Custom::GipGameControllerProvider>();
             if(!gip){std::lock_guard lock(mutex);lastError=E_NOINTERFACE;lastErrorCall=calls;return nullptr;}

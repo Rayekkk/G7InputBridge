@@ -5,7 +5,12 @@ using G7Bridge.Core;
 
 namespace G7Bridge.Windows;
 
-internal sealed class GameInputTransport : IControllerTransport
+internal sealed record ControllerDevice(string Key,string Name,ushort ProductId,string PhysicalKey="")
+{
+    public override string ToString()=>Name;
+}
+
+internal sealed class GameInputTransport : IDisposable
 {
     [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
     private struct NativeInfo
@@ -44,15 +49,14 @@ internal sealed class GameInputTransport : IControllerTransport
     private ulong lastDropped;
     private long nextVendorStatus;
     private string? lastVendorStatus;
-    public bool Exclusive=>false;
     public string PhysicalKey { get; }
     public string InstanceId { get; }
 
     public static IReadOnlyList<ControllerDevice> Enumerate(string location)
     {
-        var items=new NativeInfo[16];Check(g7_enumerate(location,items,16,out uint count),"GameInput-apparaten zoeken",runtimeOperation:true);
+        var items=new NativeInfo[16];Check(g7_enumerate(location,items,16,out uint count),"Finding GameInput devices",runtimeOperation:true);
         return items.Take((int)count).Where(d=>G7DeviceCatalog.IsSupported(d.Vendor,d.Product)).Select(d=>
-            new ControllerDevice(d.Id,$"GameSir {d.Vendor:X4}:{d.Product:X4}, {(d.Id.StartsWith("GIP:",StringComparison.Ordinal)?"direct GIP input":"Windows GameInput")}",d.Product,"GameInput",d.Key)).ToArray();
+            new ControllerDevice(d.Id,$"GameSir {d.Vendor:X4}:{d.Product:X4}, {(d.Id.StartsWith("GIP:",StringComparison.Ordinal)?"direct GIP input":"Windows GameInput")}",d.Product,d.Key)).ToArray();
     }
     public GameInputTransport(ControllerDevice device,Action<string> logger)
     {

@@ -67,8 +67,7 @@ public sealed class InputState
         if(motionFresh) {
             var fast=padFresh?Fast:0;
             var buttons=(telemetry!.LowResolutionPad.Buttons&~fast)|(padFresh?gamepad!.Value.Buttons&fast:0);
-            foreach(var target in settings.Bindings.Keys) buttons&=~target;
-            pad=pad with { Buttons=buttons|ButtonLearning.Apply(telemetry.Report,settings.Bindings) };
+            pad=pad with { Buttons=buttons };
             // Gyro is a rate that Steam integrates over time: repeating a stale sample for the
             // whole 150 ms button window would keep turning the camera after a dropout.
             if(milliseconds-telemetryTime<=MotionFreshMilliseconds) {

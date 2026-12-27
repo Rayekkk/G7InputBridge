@@ -73,7 +73,25 @@ internal static class ServiceFiles
     {
         File.WriteAllText(ConfigurationPath+".new",JsonSerializer.Serialize(config));File.Move(ConfigurationPath+".new",ConfigurationPath,true);
     }
-    internal static ServiceConfiguration Configuration()=>JsonSerializer.Deserialize<ServiceConfiguration>(File.ReadAllText(ConfigurationPath))??throw new IOException("Service configuration is missing.");
+    internal static ServiceConfiguration Configuration()
+    {
+        lock(configurationSync)return JsonSerializer.Deserialize<ServiceConfiguration>(File.ReadAllText(ConfigurationPath))??throw new JsonException("Service configuration is empty.");
+    }
+    // A damaged file (power loss mid-write) must not stop the service or block a repair install;
+    // only calibration and preferences are lost.
+    internal static ServiceConfiguration ConfigurationOrDefaults()
+    {
+        lock(configurationSync) {
+            try {return Configuration();}
+            catch(FileNotFoundException) { }
+            catch(JsonException ex) {
+                File.Move(ConfigurationPath,ConfigurationPath+".damaged",true);
+                Log("Damaged service.json moved to service.json.damaged; defaults restored: "+ex.Message);
+            }
+            var defaults=new ServiceConfiguration{OwnerSid="S-1-5-32-545",InputOnly=false}; // as ServiceSetup.ConfigureMachine
+            SaveConfiguration(defaults);return defaults;
+        }
+    }
     internal static void Log(string message)
     {
         lock(sync) {
@@ -155,7 +173,7 @@ internal sealed class ControllerService : ServiceBase
             if(config.GyroBias is {Length:3} bias)settings.GyroBias=bias;
             if(config.GyroCountsPerDps is double scale)settings.GyroCountsPerDps=scale;
             if(config.GyroAlignXDegrees is double tilt)settings.GyroAlignXDegrees=tilt;
-            ButtonLearning.Validate(settings);
+            SettingsValidation.Validate(settings);
             return settings;
         } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException) {
             ServiceFiles.Log("Gyro calibration not used; using the preset: "+ex.Message);return new BridgeSettings();
@@ -208,7 +226,7 @@ internal sealed class ControllerService : ServiceBase
             ReleaseHiding();
         }
         try {
-            var config=ServiceFiles.Configuration();
+            var config=ServiceFiles.ConfigurationOrDefaults();
             _=new SecurityIdentifier(config.OwnerSid);
             rumblePercent=Math.Clamp(config.RumblePercent,0,100);paused=false;
             gyroReconstructionMs=ServiceCommands.SnapReconstruction(config.GyroReconstructionMs??(int)new BridgeSettings().GyroReconstructionMilliseconds);
@@ -299,7 +317,12 @@ internal sealed class ControllerService : ServiceBase
                                 state.Buttons=s.Input.Pad.Buttons.ToString();
                                 var p=s.Input.Pad;state.Axes=$"L {p.LX},{p.LY} R {p.RX},{p.RY} T {p.LT},{p.RT}";
                                 var m=s.Telemetry;state.Motion=m is null?"":$"G {m.GX},{m.GY},{m.GZ} A {m.AX},{m.AY},{m.AZ}";
-                                if(paused) {
+                                if(s.SteamActive && hiding is null) {
+                                    // A creation that finished just after its time limit, when the hiding rule was already
+                                    // released: close it, or games would see both controllers.
+                                    ServiceFiles.Log("Virtual controller finished too late; closing it and starting over.");
+                                    session.StopSteam();state.VirtualController=false;
+                                } else if(paused) {
                                     // Pass-through: no virtual controller and no hiding, so games see the physical pad.
                                     if(s.SteamActive)session.StopSteam();
                                     if(hiding is not null){ReleaseHiding();state.HiddenInstance="";}

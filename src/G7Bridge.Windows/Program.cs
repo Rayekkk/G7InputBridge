@@ -70,11 +70,18 @@ internal static class Program
         {
             // A sign-in start never brings an already running window forward.
             if (trayOnly) return 0;
-            try { using var show=EventWaitHandle.OpenExisting(MainWindow.ShowSignal); show.Set(); return 0; }
-            catch (WaitHandleCannotBeOpenedException)
+            // A running instance shows its window. One that is closing has no signal any more: wait up to 30 s and take over.
+            for (int attempt=0; !owner; attempt++)
             {
-                System.Windows.MessageBox.Show(UiLanguage.Text("G7 InputBridge is already in the system tray.","G7 InputBridge staat al in het systeemvak."),"G7 InputBridge");
-                return 1;
+                try { using var show=EventWaitHandle.OpenExisting(MainWindow.ShowSignal); show.Set(); return 0; }
+                catch (WaitHandleCannotBeOpenedException) { }
+                if (attempt==120)
+                {
+                    System.Windows.MessageBox.Show(UiLanguage.Text("G7 InputBridge is already in the system tray.","G7 InputBridge staat al in het systeemvak."),"G7 InputBridge");
+                    return 1;
+                }
+                try { owner=mutex.WaitOne(250); }
+                catch (AbandonedMutexException) { owner=true; }
             }
         }
         _=new MainWindow(trayOnly:trayOnly);

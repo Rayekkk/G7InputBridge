@@ -4,10 +4,12 @@ public static class G7DeviceCatalog
 {
     public const ushort Vendor=0x3537;
     public const ushort XInputProduct=0x100A;
-    // 106B was observed after the documented handshake on Anthony's original
+    // 106B was observed after the documented handshake on an original
     // dongle, on the same physical port; no guess based on adjacent product IDs.
-    public static bool IsSessionIdentity(ushort vendor,ushort product)
-        =>vendor==Vendor && product is 0x106B or 0x1004 or 0x1003 or 0x10A8 or 0x10A7; // 1004: GIP dock receiver; 1003: the same controller on its USB cable; 10A8/10A7: Wuchang edition receiver/cable
+    // 1004: GIP dock receiver; 1003: the same controller on its USB cable (same serial, same GIP channel);
+    // 10A8/10A7: Wuchang edition receiver/cable. The only C# list; SessionProducts in GipDevices.h must match (tested).
+    public static readonly ushort[] SessionProducts=[0x106B,0x1004,0x1003,0x10A8,0x10A7];
+    public static bool IsSessionIdentity(ushort vendor,ushort product)=>vendor==Vendor && SessionProducts.Contains(product);
     public static bool IsSupported(ushort vendor,ushort product)
         =>vendor==Vendor && (product==XInputProduct || IsSessionIdentity(vendor,product));
 }

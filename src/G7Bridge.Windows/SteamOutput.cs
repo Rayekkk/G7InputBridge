@@ -57,7 +57,9 @@ internal sealed class SteamOutput : IDisposable
         controller?.SubmitRawExtendedReport(report);
         lastReport=report;Interlocked.Increment(ref reports);
     }
-    public void Dispose()
+    // Normally well under a second. A hung HIDMaestro must not block the session or keep the physical controller hidden.
+    public void Dispose()=>Task.Run(Close).WaitAsync(TimeSpan.FromSeconds(8)).GetAwaiter().GetResult();
+    private void Close()
     {
         var pad=controller;controller=null;
         try {

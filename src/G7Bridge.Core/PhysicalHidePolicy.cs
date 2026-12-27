@@ -2,11 +2,12 @@ namespace G7Bridge.Core;
 
 public static class PhysicalHidePolicy
 {
+    private static readonly string[] Prefixes=G7DeviceCatalog.SessionProducts.SelectMany(p=>new[]{$@"USB\VID_{G7DeviceCatalog.Vendor:X4}&PID_{p:X4}",$@"HID\VID_{G7DeviceCatalog.Vendor:X4}&PID_{p:X4}"}).ToArray();
     public static bool IsSelectedModel(string instanceId)
     {
         if(string.IsNullOrWhiteSpace(instanceId) || instanceId.Length>1023 || instanceId.Any(char.IsControl))return false;
         var id=instanceId.ToUpperInvariant();
-        return new[]{@"USB\VID_3537&PID_106B",@"HID\VID_3537&PID_106B",@"USB\VID_3537&PID_1004",@"HID\VID_3537&PID_1004",@"USB\VID_3537&PID_1003",@"HID\VID_3537&PID_1003",@"USB\VID_3537&PID_10A8",@"HID\VID_3537&PID_10A8",@"USB\VID_3537&PID_10A7",@"HID\VID_3537&PID_10A7"}.Any(prefix=>
+        return Prefixes.Any(prefix=>
             id.StartsWith(prefix,StringComparison.Ordinal) && id.Length>prefix.Length && id[prefix.Length] is '\\' or '&');
     }
     public static bool CanActivate(bool active,bool inverted,IEnumerable<string> blocked,string selected)

@@ -20,8 +20,7 @@ internal sealed class BridgeSession : IAsyncDisposable
     private Telemetry? latest;
     private long packets,telemetryPackets,lastTelemetryAt;
     private long rumbleUpdates;
-    private bool connected,exclusive;
-    private string transportKind="";
+    private bool connected;
     private bool gyroRequested,gyroInitialized;
     private string phase="No active input session";
     private bool startingSteam;
@@ -52,7 +51,7 @@ internal sealed class BridgeSession : IAsyncDisposable
     // Gyro reconstruction lag (ms), set by the service.
     public volatile int GyroReconstructionMs=(int)new BridgeSettings().GyroReconstructionMilliseconds;
 
-    public BridgeSettings Settings { get { lock(sync) return SettingsStore.Clone(settings); } set { ButtonLearning.Validate(value);lock(sync) settings=SettingsStore.Clone(value); } }
+    public BridgeSettings Settings { get { lock(sync) return SettingsStore.Clone(settings); } set { SettingsValidation.Validate(value);lock(sync) settings=SettingsStore.Clone(value); } }
     public SessionStatus Status { get { lock(sync) return new(packets,telemetryPackets,latest,input.Snapshot(clock.ElapsedMilliseconds,settings),connected,steam is not null,steam?.HapticPackets??0,phase,gyroRequested,pad.Info); } }
     public bool IsRunning=>running is { IsCompleted:false };
     public string NativeInstanceId {get{lock(sync)return nativeInstanceId;}}
@@ -73,9 +72,9 @@ internal sealed class BridgeSession : IAsyncDisposable
         lock(sync) {
             input.Reset();latest=null;packets=telemetryPackets=0;
             pad=NewPad();padAvailable=false;
-            gyroRequested=gyroInitialized=false;connected=false;transportKind=device.Transport;
+            gyroRequested=gyroInitialized=false;connected=false;
             nativeInstanceId="";
-            phase=device.Transport=="GameInput"?"Opening the Windows controller channel":"Opening receiver; USB takeover may briefly reconnect it";
+            phase="Opening the Windows controller channel";
         }
         Log?.Invoke($"Selected channel: {device.Name}.");
         running=Task.Run(()=>Run(device,cancellation.Token));
@@ -84,11 +83,11 @@ internal sealed class BridgeSession : IAsyncDisposable
     private async Task Run(ControllerDevice device,CancellationToken stop)
     {
         using var resolution=TimerResolution.Request(1);
-        IControllerTransport? transport=null;
+        GameInputTransport? transport=null;
         try {
             transport=Open(device);
             bool heartbeatEnabled=G7DeviceCatalog.IsSessionIdentity(G7DeviceCatalog.Vendor,device.ProductId);
-            lock(sync) { connected=true;exclusive=transport.Exclusive;nativeInstanceId=(transport as GameInputTransport)?.InstanceId??"";gyroInitialized=heartbeatEnabled;phase="Receiver connected, reading input"; }
+            lock(sync) { connected=true;nativeInstanceId=transport.InstanceId;gyroInitialized=heartbeatEnabled;phase="Receiver connected, reading input"; }
             Log?.Invoke(heartbeatEnabled ? "Connected. Documented session heartbeats active; controller profiles are unchanged." :
                 "Connected. Reading ordinary input. Gyro activation is requested by the controller service.");
             var data=new byte[64];long started=clock.ElapsedMilliseconds,nextHeartbeat=0,packetsAtStart=0,gyroAtStart=0,lastSubmit=long.MinValue/2;
@@ -104,13 +103,13 @@ internal sealed class BridgeSession : IAsyncDisposable
                 bool initialize;lock(sync) initialize=gyroRequested && !gyroInitialized;
                 if(initialize && clock.ElapsedMilliseconds-started>=G7SessionSetup.MinimumStableMilliseconds) {
                     lock(sync) { gyroInitialized=true;connected=false;input.Reset();phase="Starting GameSir session: brief reconnection expected"; }
-                    (transport,device)=await InitializeGyro(device,transport,stop);
+                    (transport,device)=await InitializeNativeGyro(device,transport,stop);
                     started=clock.ElapsedMilliseconds;nextHeartbeat=0;seq=0;monitor=new();heartbeatEnabled=true;beginPending=true;
                     nextConfig=0;padRead=false;padRetries=0;lock(sync){pad=NewPad();padAvailable=false;}
                     lock(sync) {
                         input.Reset();latest=null;packetsAtStart=packets;gyroAtStart=telemetryPackets;
-                        connected=true;exclusive=transport.Exclusive;phase="GameSir session open, waiting for motion data";
-                        nativeInstanceId=(transport as GameInputTransport)?.InstanceId??"";
+                        connected=true;phase="GameSir session open, waiting for motion data";
+                        nativeInstanceId=transport.InstanceId;
                     }
                 }
                 stop.ThrowIfCancellationRequested();
@@ -129,7 +128,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                     try {
                         if(beginPending) {transport.Write(G7Protocol.BeginSession(++seq));beginPending=false;}
                         transport.Write(G7Protocol.Heartbeat(++seq));
-                    } catch(IOException ex) when(device.Transport=="GameInput" && !GameInputTransport.IsDisconnected(ex)) {
+                    } catch(IOException ex) when(!GameInputTransport.IsDisconnected(ex)) {
                         heartbeatEnabled=false;
                         // Without heartbeats no telemetry will come; keep the Windows pad usable.
                         lock(sync){phase="Additional GameSir channel denied, ordinary input remains active";input.ExpectTelemetry=false;}
@@ -138,7 +137,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                     nextHeartbeat=clock.ElapsedMilliseconds+250;
                     if(heartbeatEnabled)nextConfig=clock.ElapsedMilliseconds+125;
                 }
-                if(nextConfig!=0 && now>=nextConfig && transport is GameInputTransport vendor) {
+                if(nextConfig!=0 && now>=nextConfig) {
                     nextConfig=0;byte[]? command;
                     lock(sync) {
                         if(pad.Info.ButtonsChecked && input.FastAllowed!=pad.Info.FastButtons)input.FastAllowed=pad.Info.FastButtons;
@@ -151,20 +150,18 @@ internal sealed class BridgeSession : IAsyncDisposable
                         command=pad.Tick(now);
                     }
                     if(command is not null)
-                        try {vendor.SendConfig(command);}
+                        try {transport.SendConfig(command);}
                         catch(IOException ex) {lock(sync)pad.Fail("Sending failed: "+ex.Message);}
                 }
-                if(now>=nextRates && transport is GameInputTransport counted) {
-                    nextRates=now+60_000;var counters=counted.Counters();long reports=OutputReports;string buttons;
+                if(now>=nextRates) {
+                    nextRates=now+60_000;var counters=transport.Counters();long reports=OutputReports;string buttons;
                     lock(sync){buttons=race.Summary();race.Reset();}
                     if(counters is not null && countersAt is not null && counters[1]!=countersAt[1])
                         Log?.Invoke($"Input over 60 s: GIP pad messages {(counters[0]-countersAt[0])/60.0:0.#}/s ({(counters[1]-countersAt[1])/60.0:0.#}/s changed), telemetry {(counters[2]-countersAt[2])/60.0:0.#}/s, reports to Steam {(reports-reportsAt)/60.0:0.#}/s; standard buttons: {buttons}.");
                     countersAt=counters;reportsAt=reports;
                 }
-                if(transport is GameInputTransport answers) {
-                    bool expecting;lock(sync)expecting=pad.Waiting;
-                    while(expecting && answers.TryConfigAnswer(answer)) lock(sync){pad.Accept(answer.AsSpan(0,60));expecting=pad.Waiting;}
-                }
+                bool expecting;lock(sync)expecting=pad.Waiting;
+                while(expecting && transport.TryConfigAnswer(answer)) lock(sync){pad.Accept(answer.AsSpan(0,60));expecting=pad.Waiting;}
                 int count=transport.Read(data,stop);
                 // One clock reading for the rate and the report timestamp.
                 long micros=clock.Elapsed.Ticks/10;now=micros/1000;
@@ -188,16 +185,17 @@ internal sealed class BridgeSession : IAsyncDisposable
                     // At least 2 ms apart: the virtual device is polled every 1 ms and can merge closer frames.
                     if(micros-lastSubmit>=2000)
                     try {steam?.Submit(current,unchecked((uint)micros),latest);lastSubmit=micros;if(steam is not null && gyroMeter.Armed)motionDiagnostics.Report(now);}
-                    catch(Exception ex) when(ex is not OperationCanceledException) {failedOutput=steam;steam=null;outputError=ex.Message;}
+                    catch(Exception ex) when(ex is not OperationCanceledException) {failedOutput=steam;steam=null;startingSteam=true;outputError=ex.Message;}
                     desiredRumble=current.HasTelemetry?ServiceCommands.ScaleRumble(steam?.CurrentRumble??0,RumblePercent):0;
                 }
                 if(failedOutput is not null) {
                     Log?.Invoke("Virtual output failed; closing it: "+outputError);
                     try{failedOutput.Dispose();}catch(Exception ex){Log?.Invoke("Closing virtual controller: "+ex.Message);}
+                    finally{lock(sync)startingSteam=false;} // until here StartSteam waits: the identity key is still in use
                 }
                 // A failed write is retried later instead of disabling rumble, so a stop command is never lost.
-                if(now>=rumbleRetryAt && transport is GameInputTransport motor && (desiredRumble!=lastRumble || (desiredRumble!=0 && now>=nextRumble))) {
-                    try{motor.SetRumble(desiredRumble);Interlocked.Increment(ref rumbleUpdates);lastRumble=desiredRumble;nextRumble=now+40;rumbleFailing=false;}
+                if(now>=rumbleRetryAt && (desiredRumble!=lastRumble || (desiredRumble!=0 && now>=nextRumble))) {
+                    try{transport.SetRumble(desiredRumble);Interlocked.Increment(ref rumbleUpdates);lastRumble=desiredRumble;nextRumble=now+40;rumbleFailing=false;}
                     catch(IOException ex){rumbleRetryAt=now+500;if(!rumbleFailing){rumbleFailing=true;Log?.Invoke("Rumble write failed; retrying: "+ex.Message);}}
                 }
             }
@@ -209,10 +207,9 @@ internal sealed class BridgeSession : IAsyncDisposable
                 connected=false;input.Reset();old=steam;steam=null;phase="No active input session";
             }
             try { old?.Dispose(); } catch(Exception ex) { Log?.Invoke("Closing virtual controller: "+ex.Message); }
-            if(transport is GameInputTransport motor){try{motor.SetRumble(0);}catch(IOException){ }}
+            if(transport is not null){try{transport.SetRumble(0);}catch(IOException){ }}
             try { transport?.Dispose(); } catch(Exception ex) { Log?.Invoke("Releasing USB receiver: "+ex.Message); }
-            Log?.Invoke(device.Transport=="GameInput"?"Windows input session closed; Xbox driver remains attached.":
-                "Session closed; physical USB receiver released. Windows may briefly reconnect it.");
+            Log?.Invoke("Windows input session closed; Xbox driver remains attached.");
         }
     }
 
@@ -320,7 +317,6 @@ internal sealed class BridgeSession : IAsyncDisposable
     {
         lock(sync) {
             if(!connected)throw new InvalidOperationException("Wait until the receiver is connected before requesting gyro activation.");
-            if(!exclusive && transportKind!="GameInput")throw new InvalidOperationException("GameSir session start requires the Windows GameInput channel.");
             if(gyroRequested || gyroInitialized || input.Snapshot(clock.ElapsedMilliseconds,settings).HasTelemetry) {
                 Log?.Invoke("GameSir session start was already requested or gyro is active. No second handshake will be sent.");return;
             }
@@ -329,14 +325,9 @@ internal sealed class BridgeSession : IAsyncDisposable
         Log?.Invoke("GameSir session start requested. A single mode switch may briefly reconnect the receiver.");
     }
 
-    private Task<(IControllerTransport Transport,ControllerDevice Device)> InitializeGyro(ControllerDevice original,IControllerTransport current,CancellationToken stop)
-        =>current is GameInputTransport native?InitializeNativeGyro(original,native,stop):throw new InvalidOperationException("Gyro activation needs the Windows GameInput channel.");
+    private GameInputTransport Open(ControllerDevice device)=>new(device,message=>Log?.Invoke(message));
 
-    private IControllerTransport Open(ControllerDevice device)=>device.Transport=="GameInput"
-        ?new GameInputTransport(device,message=>Log?.Invoke(message))
-        :throw new InvalidOperationException("Unsupported controller transport: "+device.Transport);
-
-    private async Task<(IControllerTransport Transport,ControllerDevice Device)> InitializeNativeGyro(ControllerDevice original,GameInputTransport current,CancellationToken stop)
+    private async Task<(GameInputTransport Transport,ControllerDevice Device)> InitializeNativeGyro(ControllerDevice original,GameInputTransport current,CancellationToken stop)
     {
         if(original.ProductId!=0x100A)return(current,original);
         string key=current.PhysicalKey;
@@ -370,14 +361,14 @@ internal sealed class BridgeSession : IAsyncDisposable
             if(candidates.Length!=1){stable=0;continue;}
             var target=candidates[0];stable=target.Key==lastId?stable+1:1;lastId=target.Key;
             if(stable<2)continue;
-            IControllerTransport? opened=null;
+            GameInputTransport? opened=null;
             try {opened=Open(target);stop.ThrowIfCancellationRequested();return(opened,target);}
             catch {opened?.Dispose();throw;}
         }
         throw new IOException("The Windows startup request did not produce a stable GIP identity at the same USB location. Last seen: "+lastSeen+". Save diagnostics; this startup sequence will not be repeated.");
     }
 
-    private void TryNeutralFlush(IControllerTransport transport)
+    private void TryNeutralFlush(GameInputTransport transport)
     {
         try {transport.Write([0,8,0,0,0,0,0,0]);}
         catch(IOException ex){Log?.Invoke("Interrupted startup sequence could not receive a neutral flush: "+ex.Message);}
@@ -391,7 +382,7 @@ internal sealed class BridgeSession : IAsyncDisposable
             if(steam is not null) return true;
             if(startingSteam) return false; // an earlier, timed-out creation is still running
             if(!connected || !input.Snapshot(clock.ElapsedMilliseconds,settings).HasTelemetry) return false;
-            if(!exclusive && (!physicalInputHidden || !System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem))
+            if(!physicalInputHidden || !System.Security.Principal.WindowsIdentity.GetCurrent().IsSystem)
                 throw new InvalidOperationException("Virtual output requires the service and a hidden physical legacy input interface to avoid duplicate input.");
             startingSteam=true;
             finished=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -425,8 +416,12 @@ internal sealed class BridgeSession : IAsyncDisposable
         Task pending;lock(sync) pending=steamCreation;
         // A hung HIDMaestro creation must not block the service stop; StartSteam
         // disposes a controller that finishes after the session stopped.
-        try {await pending.WaitAsync(TimeSpan.FromSeconds(10));}
-        catch(TimeoutException) {Log?.Invoke("Virtual controller creation did not finish within 10 s; continuing shutdown.");}
+        try {await pending.WaitAsync(TimeSpan.FromSeconds(8));}
+        catch(TimeoutException) {
+            // Waited for once: DisposeAsync stops again, and the service has 12 s in all to release the hiding rule.
+            lock(sync)if(ReferenceEquals(steamCreation,pending))steamCreation=Task.CompletedTask;
+            Log?.Invoke("Virtual controller creation did not finish within 8 s; continuing shutdown.");
+        }
     }
     public async ValueTask DisposeAsync()
     {

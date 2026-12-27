@@ -88,6 +88,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
     internal void Attach(MainWindow owner,bool previewOnly)
     {
         main=owner;preview=previewOnly;
+        foreach(var box in new[]{Vibration,Smoothing,RateBox,PadVibrationBox,SleepBox,DockLightBox,LanguageBox})box.PreviewMouseWheel+=ScrollPage;
         var preferences=AppPreferences.Load();
         CheckAtStart.IsChecked=preferences.CheckAtStart;HideWhenReady.IsChecked=preferences.HideWhenReady;MinimizeToTray.IsChecked=preferences.MinimizeToTray;
         LanguageBox.SelectedIndex=Math.Max(0,Array.IndexOf(Languages,preferences.Language));
@@ -96,7 +97,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             Smoothing.SelectedIndex=Array.IndexOf(ServiceCommands.GyroReconstructionSteps,(int)new BridgeSettings().GyroReconstructionMilliseconds);Smoothing.IsEnabled=true;
             RefreshCalibration(new GyroCalibrationStatus{Step=CalibrationStep.Turning,Turns=1,CountsPerDps=new BridgeSettings().GyroCountsPerDps,AlignXDegrees=new BridgeSettings().GyroAlignXDegrees});
             RefreshPad(new PadInfo{Access=PadAccess.Ready,Firmware="2.4.4",Profile=1,ReportRate=1,VibrationLeft=75,VibrationRight=75,DockLight=50,DockAuto=1,SleepMinutes=10});
-            ShowRelease(new(new(1,1,0),"v1.1.0","G7InputBridge-1.1.0-Setup-x64.exe",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,""));
+            ShowRelease(Updater.PreviewRelease);
             return;
         }
         SyncAutostart();Refresh();
@@ -110,14 +111,14 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             await main.SetGyroReconstructionAsync(ServiceCommands.GyroReconstructionSteps[Smoothing.SelectedIndex]);
         };
         Rumble.Click+=async(_,_)=>{Rumble.IsEnabled=false;RumbleResult.Text=L.Text("Testing both main motors…","Beide hoofdmotoren testen…");RumbleResult.Text=await main.TestRumbleAsync();Refresh();};
-        CheckAtStart.Click+=(_,_)=>Update(p=>p.CheckAtStart=CheckAtStart.IsChecked==true);
-        HideWhenReady.Click+=(_,_)=>Update(p=>p.HideWhenReady=HideWhenReady.IsChecked==true);
-        MinimizeToTray.Click+=(_,_)=>Update(p=>p.MinimizeToTray=MinimizeToTray.IsChecked==true);
+        CheckAtStart.Click+=(_,_)=>AppPreferences.Update(p=>p.CheckAtStart=CheckAtStart.IsChecked==true);
+        HideWhenReady.Click+=(_,_)=>AppPreferences.Update(p=>p.HideWhenReady=HideWhenReady.IsChecked==true);
+        MinimizeToTray.Click+=(_,_)=>AppPreferences.Update(p=>p.MinimizeToTray=MinimizeToTray.IsChecked==true);
         string started=preferences.Language;
         LanguageBox.SelectionChanged+=(_,_)=>{
             if(LanguageBox.SelectedIndex<0)return;
             string chosen=Languages[LanguageBox.SelectedIndex];
-            Update(p=>p.Language=chosen);
+            AppPreferences.Update(p=>p.Language=chosen);
             RestartRow.Visibility=chosen==started?Visibility.Collapsed:Visibility.Visible;
         };
         RestartButton.Click+=(_,_)=>main.RestartApp();
@@ -139,7 +140,6 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         Save.Click+=(_,_)=>main.Export(Owner);
         OpenLogs.Click+=(_,_)=>Open(ServiceFiles.DirectoryPath);
     }
-    private static void Update(Action<AppPreferences> change){var p=AppPreferences.Load();change(p);p.Save();}
 
     // Called by the main window on every status refresh.
     internal void Refresh()
@@ -228,13 +228,20 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         try {
             using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var latest=await Updater.LatestAsync(cancel.Token);
-            Update(p=>p.LastCheck=DateTimeOffset.Now);
+            AppPreferences.Update(p=>p.LastCheck=DateTimeOffset.Now);
             if(latest is null){UpdateStatus.Text=L.Text("No published release was found.","Geen gepubliceerde release gevonden.");Install.Visibility=Visibility.Collapsed;}
             else if(UpdateCheck.IsNewer(Updater.Current,latest.Version)){ShowRelease(latest);main.ShowUpdate(latest);}
             else {UpdateStatus.Text=L.Text("You have the latest version.","Je hebt de nieuwste versie.");Install.Visibility=Visibility.Collapsed;}
         } catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or JsonException) {
             UpdateStatus.Text=L.Text("GitHub could not be reached: ","GitHub is niet bereikbaar: ")+ex.Message;
         } finally {busy=false;CheckNow.IsEnabled=true;}
+    }
+    // A closed box keeps the focus after a choice and would turn the next wheel step into another choice.
+    private static void ScrollPage(object sender,System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if(sender is not System.Windows.Controls.ComboBox{IsDropDownOpen:false,Parent:UIElement parent})return;
+        e.Handled=true;
+        parent.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice,e.Timestamp,e.Delta){RoutedEvent=UIElement.MouseWheelEvent});
     }
     private void ShowRelease(ReleaseInfo latest)
     {

@@ -132,6 +132,9 @@ int main() {
     const std::vector<G7Native::GipUsbDevice> idleGip{{L"USB\\VID_3537&PID_10A8\\1",L"port-1"}};
     check(G7Native::HasGipDeviceAt(idleGip,L"port-1"),"A GIP root at the selected USB location needs no GameInput enumeration");
     check(!G7Native::HasGipDeviceAt(idleGip,L"port-2"),"A 100A receiver next to an idle GIP root is still enumerated through GameInput");
+    check(G7Native::IsSessionRoot(L"USB\\VID_3537&PID_1004\\1") && G7Native::IsSessionRoot(L"usb\\vid_3537&pid_10a7\\1") &&
+        !G7Native::IsSessionRoot(L"USB\\VID_3537&PID_1004&IG_00\\1") && !G7Native::IsSessionRoot(L"USB\\VID_3537&PID_100A\\1") && !G7Native::IsSessionRoot(L"USB\\VID_3537&PID_10040\\1"),
+        "Only the USB root of a session product counts as a GIP root");
     std::cout<<total-failed<<'/'<<total<<" production-component offline tests passed (in-memory provider only).\n";
     return failed?1:0;
 }

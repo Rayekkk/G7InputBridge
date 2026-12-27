@@ -49,6 +49,14 @@ var tests = new (string Name, Action Body)[] {
         }
         True(!G7DeviceCatalog.IsSupported(0x3537,0x10A9));
     }),
+    ("The native list of session products matches the C# catalog",()=>{
+        var root=new DirectoryInfo(AppContext.BaseDirectory);
+        while(root is not null && !Directory.Exists(Path.Combine(root.FullName,"src","G7Bridge.Native")))root=root.Parent;
+        var header=File.ReadAllText(Path.Combine(root!.FullName,"src","G7Bridge.Native","GipDevices.h"));
+        var list=System.Text.RegularExpressions.Regex.Match(header,@"SessionProducts\[\]=\{([^}]*)\}").Groups[1].Value;
+        var native=list.Split(',').Select(p=>Convert.ToUInt16(p.Trim(),16)).ToArray();
+        True(native.SequenceEqual(G7DeviceCatalog.SessionProducts));
+    }),
     ("The cabled 1003 controller is a session identity like its 1004 dock",()=>{
         const string id=@"USB\VID_3537&PID_1003\0000959372F72EC3";
         True(ReceiverPresence.IsReceiverRoot(id));True(ReceiverPresence.IsSessionRoot(id));
@@ -439,12 +447,6 @@ var tests = new (string Name, Action Body)[] {
         True(G7Protocol.TryGamepad(p,out var pad));Equal((short)-15931,pad.LX);Equal((short)7564,pad.LY);
         True(!G7Protocol.TryGamepad(p[..18],out _));p[1]=0x80;True(!G7Protocol.TryGamepad(p,out _));
     }),
-    ("Analog trigger fields cannot become learned digital buttons", () => {
-        var a=Enumerable.Range(0,8).Select(_=>TelemetryFrame()).ToArray();
-        var b=Enumerable.Range(0,8).Select(_=>{var p=TelemetryFrame();p[59]=255;p[60]=255;return p;}).ToArray();
-        Equal(0,ButtonLearning.Candidates(a,b).Count);
-        var s=new BridgeSettings();s.Bindings[PadButtons.L4]=new(60,8,true);Throws(()=>ButtonLearning.Validate(s));
-    }),
     ("Observed 100A to 106B transition is accepted only on the original USB port", () => {
         var target=new UsbDeviceIdentity("7:4",0x3537,0x106B);
         Equal<UsbDeviceIdentity?>(target,G7SessionSetup.FindTransitionTarget("7:4",[target,new("7:5",0x3537,0x109C)]));
@@ -492,7 +494,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Signal timeout releases buttons, sticks and gyro", () => {
         var state=new InputState();var p=TelemetryFrame();p[57]=8;p[5]=255;p[17]=32;
-        var settings=new BridgeSettings();settings.Bindings[PadButtons.L4]=new(57,8,true);
+        var settings=new BridgeSettings();
         state.Accept(p,1000);var live=state.Snapshot(1050,settings);
         True(live.HasTelemetry);Equal(PadButtons.L4,live.Pad.Buttons);
         var stale=state.Snapshot(1500,settings);True(!stale.HasTelemetry);
@@ -500,7 +502,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Gyro stops after 40 ms of silence while buttons stay held for 150 ms", () => {
         var state=new InputState();var p=TelemetryFrame();p[57]=8;p[17]=32;
-        var settings=new BridgeSettings();settings.Bindings[PadButtons.L4]=new(57,8,true);
+        var settings=new BridgeSettings();
         state.Accept(p,1000);
         True(state.Snapshot(1040,settings).Motion!=default(MotionState));
         var gap=state.Snapshot(1100,settings);
@@ -582,31 +584,11 @@ var tests = new (string Name, Action Body)[] {
         Equal((short)-100,BinaryPrimitives.ReadInt16LittleEndian(p.AsSpan(40)));
         Equal((short)8192,BinaryPrimitives.ReadInt16LittleEndian(p.AsSpan(38)));
     }),
-    ("Learning ignores moving gyro bytes and requires stable button changes", () => {
-        var a = Enumerable.Range(0,10).Select(_=>TelemetryFrame()).ToArray();
-        var b = Enumerable.Range(0,10).Select(i=>{var p=TelemetryFrame();p[57]=0x08;p[17]=(byte)i;return p;}).ToArray();
-        var c = ButtonLearning.Candidates(a,b);
-        Equal(1,c.Count); Equal(new BitBinding(57,8,true),c[0]);
-        b[3][57]=0; Equal(0,ButtonLearning.Candidates(a,b).Count);
-    }),
-    ("Ambiguous learning stays ambiguous and short captures cannot map", () => {
-        var a=Enumerable.Range(0,8).Select(_=>TelemetryFrame()).ToArray();
-        var b=Enumerable.Range(0,8).Select(_=>{var p=TelemetryFrame();p[57]=0x18;return p;}).ToArray();
-        Equal(2,ButtonLearning.Candidates(a,b).Count);
-        Equal(0,ButtonLearning.Candidates(a[..2],b[..2]).Count);
-    }),
-    ("Bindings reject duplicate bits, sensor offsets and zero sensitivity", () => {
-        var s=new BridgeSettings(); s.Bindings[PadButtons.L4]=new(57,8,true);
-        ButtonLearning.Validate(s);
-        s.Bindings[PadButtons.R4]=new(57,8,false); Throws(()=>ButtonLearning.Validate(s));
-        s.Bindings.Clear(); s.Bindings[PadButtons.L4]=new(17,1,true); Throws(()=>ButtonLearning.Validate(s));
-        s.Bindings.Clear(); s.GyroCountsPerDps=0; Throws(()=>ButtonLearning.Validate(s));
-    }),
-    ("Mapped buttons are released by a neutral raw report", () => {
-        var p=TelemetryFrame(); p[57]=8;
-        var bindings=new Dictionary<PadButtons,BitBinding>{{PadButtons.L4,new(57,8,true)}};
-        Equal(PadButtons.L4,ButtonLearning.Apply(p,bindings)); p[57]=0;
-        Equal(PadButtons.None,ButtonLearning.Apply(p,bindings));
+    ("Settings validation accepts the preset and rejects unusable gyro values", () => {
+        SettingsValidation.Validate(new());
+        foreach(var broken in new BridgeSettings[]{new(){GyroCountsPerDps=0},new(){GyroCountsPerDps=double.NaN},new(){GyroAlignXDegrees=46},new(){GyroBias=[0,0]},
+            new(){GyroBias=[0,0,40000]},new(){AxisOrder=[0,1,1]},new(){AxisSign=[1,0,1]},new(){AccelCountsPerG=0},new(){GyroReconstructionMilliseconds=101}})
+            Throws(()=>SettingsValidation.Validate(broken));
     }),
     ("Holding View + Menu for 2 s toggles once and must be released before the next toggle", () => {
         var combo=new HoldCombo(PadButtons.View|PadButtons.Menu,2000);
@@ -904,7 +886,7 @@ var tests = new (string Name, Action Body)[] {
     }),
     ("Gyro conversion removes bias, uses physical scales and clamps", () => {
         var s=new BridgeSettings { GyroCountsPerDps=16, GyroBias=[16,0,0], GyroAlignXDegrees=0 };
-        Throws(()=>ButtonLearning.Validate(new BridgeSettings{GyroReconstructionMilliseconds=-1}));
+        Throws(()=>SettingsValidation.Validate(new BridgeSettings{GyroReconstructionMilliseconds=-1}));
         // Flat on a table: gravity on G7 Y, a turn on G7 Y; Triton wants both on Z and roll negated on Y.
         var t=new Telemetry(32,48,16,0,8192,0,50,false,default,TelemetryFrame());
         var m=MotionConversion.Convert(t,s);

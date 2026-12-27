@@ -7,8 +7,8 @@ public static class TritonIdentity
 {
     public static string UseBridgeOwnedStream(string profile)
     {
-        var root=JsonNode.Parse(profile)??throw new InvalidDataException("Leeg controllerprofiel.");
-        var extended=root["extendedReport"]?.AsObject()??throw new InvalidDataException("Het Triton-rapport ontbreekt.");
+        var root=JsonNode.Parse(profile)??throw new InvalidDataException("Empty controller profile.");
+        var extended=root["extendedReport"]?.AsObject()??throw new InvalidDataException("The Triton report is missing.");
         // 2.0.2's default clock retains only the latest raw report. The bridge
         // owns its IMU timestamps and also sends battery (0x43) reports, so
         // deliver each submit. Since 1.10 the idle repeat retains our raw frame.
@@ -32,8 +32,8 @@ public static class TritonIdentity
     }
     public static string WithCompatibilityVersion(string profile,uint targetVersion)
     {
-        var root=JsonNode.Parse(profile)??throw new InvalidDataException("Leeg controllerprofiel.");
-        var reports=root["featureStubs"]?["reports"]?.AsArray()??throw new InvalidDataException("Controllerattributen ontbreken.");
+        var root=JsonNode.Parse(profile)??throw new InvalidDataException("Empty controller profile.");
+        var reports=root["featureStubs"]?["reports"]?.AsArray()??throw new InvalidDataException("Controller attributes are missing.");
         int changed=0;
         foreach(var report in reports) {
             if(report is null)continue;
@@ -43,14 +43,14 @@ public static class TritonIdentity
                 string.Equals(report["message"]?["value"]?.GetValue<string>(),"83",StringComparison.OrdinalIgnoreCase);
             if(!legacy && !command)continue;
             byte[] bytes=Convert.FromHexString(report["data"]!.GetValue<string>());
-            if(bytes.Length<3 || bytes[0]!=1 || bytes[1]!=0x83 || bytes.Length!=3+bytes[2] || bytes[2]%5!=0)throw new InvalidDataException("Onverwachte attribuutindeling.");
+            if(bytes.Length<3 || bytes[0]!=1 || bytes[1]!=0x83 || bytes.Length!=3+bytes[2] || bytes[2]%5!=0)throw new InvalidDataException("Unexpected attribute layout.");
             for(int i=3;i<bytes.Length;i+=5)if(bytes[i]==4) {
                 uint existing=BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(i+1,4));
                 BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(i+1,4),Math.Max(existing,targetVersion));changed++;
             }
             report["data"]=Convert.ToHexString(bytes);
         }
-        if(changed!=1)throw new InvalidDataException("Het compatibiliteitsversieveld is niet eenduidig.");
+        if(changed!=1)throw new InvalidDataException("The compatibility version field is ambiguous.");
         return root.ToJsonString();
     }
 }

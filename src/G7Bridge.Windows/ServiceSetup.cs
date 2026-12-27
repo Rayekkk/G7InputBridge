@@ -60,9 +60,7 @@ internal static class ServiceSetup
                     throw new IOException("HidHide does not match the pinned signed release.");
             using var setup = Process.Start(new ProcessStartInfo(driver) { Arguments="/exenoui /qn /norestart", UseShellExecute=false, CreateNoWindow=true })
                 ?? throw new IOException("Could not start the HidHide installer.");
-            await setup.WaitForExitAsync();
-            if (setup.ExitCode is not 0 and not 3010) throw new IOException("HidHide installer exit code: " + setup.ExitCode);
-            restartRequired = setup.ExitCode == 3010;
+            restartRequired = await FinishInstaller(setup, "HidHide");
         }
         // The app's side-by-side GameInputRedist.dll needs the GameInput redistributable service.
         // Install it only when the PC has none: upgrading a running one makes Microsoft's MSI wait
@@ -76,25 +74,13 @@ internal static class ServiceSetup
             var start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe")) { UseShellExecute=false, CreateNoWindow=true };
             foreach (string argument in new[] { "/i", msi, "/qn", "/norestart" }) start.ArgumentList.Add(argument);
             using var redist = Process.Start(start) ?? throw new IOException("Could not start the GameInput installer.");
-            // Never let setup hang without an answer: after 5 minutes report it instead.
-            using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5)))
-                try { await redist.WaitForExitAsync(timeout.Token); }
-                catch (OperationCanceledException) { throw new IOException("The Microsoft GameInput installer did not finish within 5 minutes. Restart Windows, then run this setup again."); }
-            if (redist.ExitCode is not 0 and not 3010) throw new IOException("GameInput installer exit code: " + redist.ExitCode);
-            restartRequired |= redist.ExitCode == 3010;
+            restartRequired |= await FinishInstaller(redist, "Microsoft GameInput");
         }
         // The signed USB/IP backend, never HIDMaestro's UMDF/certificate installer.
         HIDMaestro.HMContext.InstallUsbipBackend();
         restartRequired |= !new Nefarius.Drivers.HidHide.HidHideControlService().IsOperational;
 
-        var config = new ServiceConfiguration();
-        if (File.Exists(ServiceFiles.ConfigurationPath))
-            try { config = JsonSerializer.Deserialize<ServiceConfiguration>(File.ReadAllText(ServiceFiles.ConfigurationPath)) ?? new ServiceConfiguration(); }
-            catch (JsonException ex) {
-                // A damaged file (power loss mid-write) must not block a repair install; only calibration and preferences are lost.
-                File.Move(ServiceFiles.ConfigurationPath, ServiceFiles.ConfigurationPath + ".damaged", true);
-                ServiceFiles.Log("Damaged service.json moved to service.json.damaged; defaults restored: " + ex.Message);
-            }
+        var config = ServiceFiles.ConfigurationOrDefaults();
         config.OwnerSid = owner.Value;
         config.InputOnly = false;
         ServiceFiles.SaveConfiguration(config);
@@ -184,11 +170,23 @@ internal static class ServiceSetup
     private static void SecureDirectory(string directory, SecurityIdentifier reader)
     {
         var acl = new DirectorySecurity(); acl.SetAccessRuleProtection(true, false);
+        // Any user can create a folder in ProgramData before setup runs, and its owner could change these rights back.
+        acl.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null));
         var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         foreach (var sid in new[] { new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null), new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null) })
             acl.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
         acl.AddAccessRule(new FileSystemAccessRule(reader, FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
         new DirectoryInfo(directory).SetAccessControl(acl);
+    }
+
+    // Never let setup hang without an answer: after 5 minutes report it instead. True: Windows must restart.
+    private static async Task<bool> FinishInstaller(Process installer, string name)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        try { await installer.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException) { throw new IOException($"The {name} installer did not finish within 5 minutes. Restart Windows, then run this setup again."); }
+        if (installer.ExitCode is not 0 and not 3010) throw new IOException($"{name} installer exit code: " + installer.ExitCode);
+        return installer.ExitCode == 3010;
     }
 
     private static async Task Sc(params string[] arguments)

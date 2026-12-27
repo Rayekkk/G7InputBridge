@@ -19,6 +19,9 @@ internal static class Updater
     }
     internal static Version Current=>UpdateCheck.Normalize(typeof(Updater).Assembly.GetName().Version??new Version(0,0,0));
 
+    // --render-ui only: the next minor version, so a screenshot never offers the version it shows.
+    internal static ReleaseInfo PreviewRelease=>new(new(Current.Major,Current.Minor+1,0),"","",UpdateCheck.ReleasesPage,null,UpdateCheck.ReleasesPage,"");
+
     // null: no published release yet.
     internal static async Task<ReleaseInfo?> LatestAsync(CancellationToken cancel)
     {
@@ -75,7 +78,9 @@ internal sealed class AppPreferences
         try {return File.Exists(FilePath)?JsonSerializer.Deserialize<AppPreferences>(File.ReadAllText(FilePath))??new():new();}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException) {return new();}
     }
-    internal void Save()
+    // Always change the stored state, never a copy loaded before a wait: that would undo what the user set meanwhile.
+    internal static void Update(Action<AppPreferences> change){var p=Load();change(p);p.Save();}
+    private void Save()
     {
         try {Directory.CreateDirectory(SettingsStore.DirectoryPath);File.WriteAllText(FilePath,JsonSerializer.Serialize(this));}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { }

@@ -4,10 +4,9 @@ namespace G7Bridge.Core;
 // XInput/GIP children (IG_); interface children (MI_) exist without a controller.
 public static class ReceiverPresence
 {
-    // 1003 is the controller itself on its USB cable (same serial as its 1004 dock, same GIP channel).
-    // 10A8/10A7 are the Wuchang edition's receiver and cable identities.
-    private static readonly string[] SessionRoots=[@"USB\VID_3537&PID_106B\",@"USB\VID_3537&PID_1004\",@"USB\VID_3537&PID_1003\",@"USB\VID_3537&PID_10A8\",@"USB\VID_3537&PID_10A7\"];
-    private static readonly string[] Roots=[@"USB\VID_3537&PID_100A\",..SessionRoots];
+    private static string Root(ushort product)=>$@"USB\VID_{G7DeviceCatalog.Vendor:X4}&PID_{product:X4}\";
+    private static readonly string[] SessionRoots=G7DeviceCatalog.SessionProducts.Select(Root).ToArray();
+    private static readonly string[] Roots=[Root(G7DeviceCatalog.XInputProduct),..SessionRoots];
     public static bool IsReceiverRoot(string instanceId)=>Roots.Any(root=>instanceId.StartsWith(root,StringComparison.OrdinalIgnoreCase));
     // The paired hiding rule lists the 106B session identity's children; it does not cover 100A.
     public static bool IsSessionRoot(string instanceId)=>SessionRoots.Any(root=>instanceId.StartsWith(root,StringComparison.OrdinalIgnoreCase));

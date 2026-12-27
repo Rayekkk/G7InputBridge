@@ -20,14 +20,8 @@ public sealed record Telemetry(short GX, short GY, short GZ, short AX, short AY,
 public readonly record struct MotionState(short GX, short GY, short GZ,
     short AX, short AY, short AZ);
 
-public sealed record BitBinding(int Offset, byte Mask, bool ActiveHigh)
-{
-    public override string ToString() => $"byte {Offset}, bit 0x{Mask:X2}, {(ActiveHigh ? "aan" : "uit")}";
-}
-
 public sealed class BridgeSettings
 {
-    public Dictionary<PadButtons, BitBinding> Bindings { get; set; } = [];
     // Measured: a 360 degree turn integrates to about 5120 count*s, i.e. 14.2 counts per deg/s, which
     // is the ST LSM6DS ±2000 dps sensitivity of 70 mdps per count. The often quoted 16 undercounts 11%.
     public double GyroCountsPerDps { get; set; } = 1000.0 / 70;

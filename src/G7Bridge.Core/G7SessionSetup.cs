@@ -33,7 +33,7 @@ public static class G7SessionSetup
     public static UsbDeviceIdentity? FindTransitionTarget(string originalKey,IReadOnlyList<UsbDeviceIdentity> devices)
     {
         if(string.IsNullOrWhiteSpace(originalKey) || originalKey.Contains(":address-",StringComparison.Ordinal))
-            throw new ArgumentException("Een stabiel fysiek USB-poortpad is nodig voor een modeswitch.");
+            throw new ArgumentException("A stable physical USB port path is required for a mode switch.");
         var matches=devices.Where(d=>d.PhysicalKey==originalKey && G7DeviceCatalog.IsSessionIdentity(d.Vendor,d.Product)).ToArray();
         return matches.Length==1 ? matches[0] : null;
     }

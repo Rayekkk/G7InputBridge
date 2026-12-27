@@ -117,6 +117,19 @@ begin
   Result := not DriverRestartRequired;
 end;
 
+// The updater starts Setup while the app is still closing: give it time before the AppMutex prompt.
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+begin
+  for I := 1 to 60 do
+  begin
+    if not CheckForMutexes('{#AppMutexName}') then Break;
+    Sleep(250);
+  end;
+  Result := True;
+end;
+
 // Earlier builds used another service, folder and hiding record. Their own uninstaller
 // stops that service and removes its HidHide rule before we install.
 function RemoveLegacy(Key, Mutex, RunValue: String): String;

@@ -154,7 +154,7 @@ Bluetooth is not supported. Other GameSir models are not supported yet. The chec
 | Item | Details |
 | --- | --- |
 | **App** | `C:\Program Files\G7 InputBridge` |
-| **Service** | `G7InputBridge`, runs as LocalSystem; local users may only query, start, stop, pause it and set vibration |
+| **Service** | `G7InputBridge`, runs as LocalSystem; local users may only query, start, stop and pause it and change the settings shown in the app |
 | **Settings and logs** | `%PROGRAMDATA%\G7InputBridge` (`service.json` with the calibration, `service.log`, `status.json`); app preferences in `%LOCALAPPDATA%\G7InputBridge` |
 | **HidHide** | Hides only the controller's legacy XInput/HID devices while the bridge is active, so games do not see two controllers; the bridge removes its own rule when it stops |
 | **HIDMaestro + usbip-win2** | Creates the virtual Steam Controller |

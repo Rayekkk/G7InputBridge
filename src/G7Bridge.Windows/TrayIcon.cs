@@ -57,7 +57,10 @@ internal sealed class TrayIcon : IDisposable
 
     private IntPtr Hook(IntPtr hwnd,int message,IntPtr wParam,IntPtr lParam,ref bool handled)
     {
-        if(message==taskbarCreated && added){added=false;Update(CopyIcon(icon),tip);} // Explorer restarted
+        if(message==taskbarCreated && icon!=IntPtr.Zero) {
+            // Explorer (re)started, or the display scaling changed: then the icon still exists and adding it again would fail.
+            var gone=Data(0);Shell_NotifyIcon(NIM_DELETE,ref gone);added=false;Update(CopyIcon(icon),tip);
+        }
         else if(message==CallbackMessage) {
             int evt=(int)(lParam.ToInt64()&0xFFFF);
             if(evt is NIN_SELECT or NIN_KEYSELECT)Activated?.Invoke();
