@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 - 2026-12-27
 
 - Support for the G7 Pro Wuchang edition on its receiver (`3537:10A8`) and its cable (`3537:10A7`), contributed by dGstone18
 - Fixed a start that could stall for about five minutes at "Waiting for the controller service" while Windows listed controllers
