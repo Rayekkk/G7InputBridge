@@ -49,6 +49,14 @@ var tests = new (string Name, Action Body)[] {
         }
         True(!G7DeviceCatalog.IsSupported(0x3537,0x10A9));
     }),
+    ("The Amber Flame receiver switches from 100A to its 10C3 session identity",()=>{
+        // Reported in issue #5: the receiver leaves 100A for 10C3 after the handshake.
+        const string id=@"USB\VID_3537&PID_10C3\0000959372F72EC3";
+        True(ReceiverPresence.IsReceiverRoot(id));True(ReceiverPresence.IsSessionRoot(id));
+        True(PhysicalHidePolicy.IsSelectedModel(id));True(PhysicalHidePolicy.IsSelectedModel(@"HID\VID_3537&PID_10C3&IG_00\x"));
+        var target=new UsbDeviceIdentity("7:4",0x3537,0x10C3);
+        Equal<UsbDeviceIdentity?>(target,G7SessionSetup.FindTransitionTarget("7:4",[target]));
+    }),
     ("The native list of session products matches the C# catalog",()=>{
         var root=new DirectoryInfo(AppContext.BaseDirectory);
         while(root is not null && !Directory.Exists(Path.Combine(root.FullName,"src","G7Bridge.Native")))root=root.Parent;

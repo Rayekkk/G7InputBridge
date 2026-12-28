@@ -19,7 +19,7 @@ body:
     attributes:
       label: App version
       description: Shown in the app's settings or About page, or in the name of the installer you used.
-      placeholder: "1.1.0"
+      placeholder: "1.1.1"
     validations:
       required: true
   - type: input

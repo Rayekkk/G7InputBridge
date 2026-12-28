@@ -20,6 +20,7 @@ G7 Bridge proved the idea: a G7 Pro on its receiver can become a virtual Steam C
 - **USB cable support**: the controller on its cable (`3537:1003`) works like the receiver. With both plugged in, the bridge uses the one the controller is on.
 - **Newer receivers**: the GIP identity `3537:1004` of the White Trimode dock.
 - **Wuchang edition**: the G7 Pro Wuchang edition on its receiver (`3537:10A8`) and on its cable (`3537:10A7`).
+- **Amber Flame edition**: the G7 Pro Tri-mode Amber Flame on its receiver (`3537:10C3`), not tested yet.
 - **Controller settings stored in the pad**: polling rate, motor strength, sleep timer, dock light, wake on lift and firmware version, read and written the way Nexus does, each change read back to confirm it.
 - **Faster input**: sticks are read every 2 ms (about 500 reports a second to Steam instead of 125), and standard buttons that your profile does not remap come from the Windows reading, 5 to 12 ms earlier.
 
@@ -148,6 +149,8 @@ I tested G7 InputBridge 1.0.0 on my GameSir G7 Pro White Trimode, firmware 2.5.1
 A 1.1.0 test build also works on the same controller.
 
 The G7 Pro Wuchang edition was tested by its contributor, dGstone18, on its receiver (`10A8`) and its cable (`10A7`). That was before my later changes to it; the final 1.1.0 is not checked on that edition yet.
+
+The receiver ID of the G7 Pro Tri-mode Amber Flame (`10C3`) was added from a user report and is not tested on that controller yet.
 
 Bluetooth is not supported. Other GameSir models are not supported yet. The checks of the original G7 Bridge, up to 1.3.0-rc.2, are in its [VALIDATION.md](https://github.com/link007113/G7Bridge/blob/main/docs/VALIDATION.md).
 

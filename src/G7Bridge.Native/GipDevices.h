@@ -11,9 +11,9 @@
 namespace G7Native {
 // GIP session identities: 106B on the original dongle, 1004 on the white Trimode's dock
 // receiver, 1003 on that controller's USB cable (Windows binds all three as Xbox GIP devices).
-// The Wuchang edition uses 10A8 on its receiver and 10A7 on its USB cable.
+// The Wuchang edition uses 10A8 on its receiver and 10A7 on its USB cable; the Amber Flame receiver uses 10C3.
 // The only native list; G7DeviceCatalog.SessionProducts must match (tested).
-inline constexpr uint16_t SessionProducts[]={0x106B,0x1004,0x1003,0x10A8,0x10A7};
+inline constexpr uint16_t SessionProducts[]={0x106B,0x1004,0x1003,0x10A8,0x10A7,0x10C3};
 constexpr bool IsSessionProduct(uint16_t product) {return std::find(std::begin(SessionProducts),std::end(SessionProducts),product)!=std::end(SessionProducts);}
 inline bool IsSessionRoot(const wchar_t* id) {
     return std::any_of(std::begin(SessionProducts),std::end(SessionProducts),[&](uint16_t product) {

@@ -143,7 +143,7 @@ API HRESULT __cdecl g7_enumerate(const wchar_t* location,G7Info* items,uint32_t 
         }
         std::lock_guard lock(inventory.mutex);
         if(!direct.empty()) {
-            // The direct GIP item replaces every GameInput view of a session identity (106B, 1004, 1003, 10A8 or 10A7),
+            // The direct GIP item replaces every GameInput view of a session identity (SessionProducts),
             // otherwise the service sees the same controller twice and waits forever.
             std::erase_if(inventory.items,[](auto const& x){return G7Native::IsSessionProduct(x.product);});
             for(auto const& root:direct) {

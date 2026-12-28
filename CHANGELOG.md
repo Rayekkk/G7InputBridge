@@ -2,6 +2,14 @@
 
 All notable changes to G7 InputBridge, newest first.
 
+## [1.1.1] - 2026-12-28
+
+### 🐛 Fixed
+
+- **Amber Flame edition:** the bridge recognizes the G7 Pro Tri-mode Amber Flame after its receiver switches from
+  `3537:100A` to `3537:10C3`, instead of going back to waiting. Not tested on that controller yet
+  ([#5](https://github.com/Rayekkk/G7InputBridge/issues/5)).
+
 ## [1.1.0] - 2026-12-27
 
 ### ✨ Added
