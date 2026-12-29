@@ -84,6 +84,9 @@ public static class PolishText
         ["Paused"] = "Wstrzymany",
         ["Preparing controller…"] = "Przygotowywanie kontrolera…",
         ["Ready to play"] = "Gotowe do gry",
+        ["Ready, but Steam can see two controllers"] = "Gotowe, ale Steam może widzieć dwa kontrolery",
+        ["If every button works twice, Steam is also reading the physical controller through its Xbox driver, which HidHide cannot block. Uninstall Xbox Extended Feature Support in Steam → Settings → Controller, then restart Windows."] =
+            "Jeśli każdy przycisk działa podwójnie, Steam czyta też fizyczny kontroler przez swój sterownik Xbox, którego HidHide nie może zablokować. Odinstaluj Xbox Extended Feature Support w Steam → Ustawienia → Kontroler i uruchom ponownie Windows.",
         ["Ready, start Steam"] = "Gotowe, uruchom Steama",
         ["Restart Windows to finish driver installation, then open G7 InputBridge."] = "Uruchom ponownie Windows, żeby dokończyć instalację sterowników, a potem otwórz G7 InputBridge.",
         ["Resume the bridge"] = "Wznów mostek",

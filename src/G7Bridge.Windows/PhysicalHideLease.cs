@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using G7Bridge.Core;
 using Nefarius.Drivers.HidHide;
+using Nefarius.Utilities.DeviceManagement.Extensions;
+using Nefarius.Utilities.DeviceManagement.PnP;
 
 namespace G7Bridge.Windows;
 
@@ -29,6 +31,17 @@ internal sealed class PhysicalHideLease : IDisposable
     private static string PairingPath=>Path.Combine(ServiceFiles.DirectoryPath,"paired-input.json");
     private sealed class Pairing {public string Root {get;set;}="";public string Location {get;set;}="";public string[] Instances {get;set;}=[];}
     internal string Root=>ownership.Instance;
+    // False when the inputs were already hidden by a rule that is not ours.
+    internal bool NewlyHidden=>ownership.AddedInstances.Length>0;
+    // As unplugging and plugging in: Windows closes every open connection to the controller, and it returns hidden.
+    internal static void Reconnect(string root)
+    {
+        try {
+            ServiceFiles.Log("Reconnecting the controller, so programs that opened it before it was hidden lose it.");
+            PnPDevice.GetDeviceByInstanceId(root).ToUsbPnPDevice().CyclePort();
+        // The bridge still works without it; only a program that already had the controller keeps it.
+        } catch(Exception ex) {ServiceFiles.Log("The controller could not be reconnected; Steam or a game may still see it: "+ex.Message);}
+    }
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] private static extern uint QueryDosDevice(string name,StringBuilder target,int length);
     [DllImport("cfgmgr32.dll",CharSet=CharSet.Unicode)] private static extern int CM_Locate_DevNodeW(out uint node,string instance,uint flags);
     [DllImport("cfgmgr32.dll")] private static extern int CM_Get_Child(out uint child,uint parent,uint flags);

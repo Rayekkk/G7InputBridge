@@ -43,7 +43,16 @@ public sealed class ConnectionGate
     // Virtual output failures are counted apart from sessions: a failed output start
     // still ends a session that received telemetry, which resets `failures`.
     private int outputFailures;
-    public void OutputStarted()=>outputFailures=0;
+    public void OutputStarted(){outputFailures=0;reconnected=false;}
+    // HidHide only blocks new opens, so a controller that was visible before the rule must reconnect once: that closes the
+    // connections Steam or a game already has. Not again before the output works, because every reconnect also clears the
+    // failure counts above and a persistent error would reconnect it forever.
+    private bool reconnected;
+    public bool ReconnectAfterHiding(bool newlyHidden,bool controllerPresent)
+    {
+        if(!newlyHidden || !controllerPresent || reconnected)return false;
+        return reconnected=true;
+    }
     public GateAction OutputFailed()
     {
         if(++outputFailures<MaximumFailures)return GateAction.Wait;

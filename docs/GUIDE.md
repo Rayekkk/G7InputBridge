@@ -126,12 +126,23 @@ Recommended Steam Input gyro settings:
 | **The physical controller is still hidden…** | Turn the bridge on once and off again |
 | Gyro or extra buttons do nothing in a game | Enable Steam Input for that game and bind them in its layout |
 | Gyro drifts at rest | Run **Calibrate at rest**, then Steam's calibration |
-| Every button works twice in a game | The game opened the controller before the bridge hid it. Turn the controller off and on (unplug and replug the cable), or restart the game |
+| **Ready, but Steam can see two controllers** | See [Two controllers in Steam](#two-controllers-in-steam) |
+| Every button works twice in a game | The game opened the controller before the bridge hid it and Windows could not reconnect it. Turn the controller off and on (unplug and replug the cable), or restart the game. If Steam lists two controllers, see [Two controllers in Steam](#two-controllers-in-steam) |
 | **XBOX Synthetic Gamepad Bus** shows Code 10 in Device Manager | A known [HidHide issue](https://github.com/nefarius/HidHide/issues/223); the bridge does not use that device |
 | A game outside Steam sees no controller | Pause the bridge (View + Menu for 2 s) or add the game to Steam |
 | Setup fails | Read `%PROGRAMDATA%\G7InputBridge\setup-error.txt` and the Inno Setup log in `%TEMP%` |
 
 **Reporting a problem:** use **Settings → Save diagnostics** and attach the file to an [issue](https://github.com/Rayekkk/G7InputBridge/issues). It contains the app and Windows versions, the connected GameSir USB devices, the latest service log, device IDs and file paths, so look through it before posting it publicly.
+
+### Two controllers in Steam
+
+Steam's optional **Xbox Extended Feature Support** driver (`steamxbox.sys`) connects to the G7 Pro below HidHide. With Steam Input for Xbox controllers on, Steam then reads the physical controller next to the virtual one, and every button works twice. The app shows a notice while that driver is installed; it cannot tell whether Steam is using it.
+
+1. In Steam, open **Settings → Controller** and uninstall **Xbox Extended Feature Support** (it can be under the advanced settings).
+2. Restart Windows.
+3. Turn the bridge and the controller on again.
+
+Other Xbox controllers on the PC lose the extra features of that driver in Steam. On a PC with this problem, Steam stopped reading the receiver directly after these steps, and with 1.2.1 it listed only the virtual controller.
 
 ### Controller mode
 
@@ -222,7 +233,7 @@ The bridge never flashes firmware and never changes button mappings. It writes o
 
 The G7 Pro connects to Windows as an Xbox (GIP) device, on the receiver and on the cable. The bridge's service opens the controller through Microsoft GameInput and the GameSir vendor channel, keeps the vendor session alive and reads the controller's own telemetry report: sticks, raw buttons, triggers, battery and the 6-axis IMU. It builds one input state from that and from the Windows reading, and sends it to a virtual Steam Controller (2026 model) created by HIDMaestro. Steam Input then treats the G7 Pro like a Steam Controller, extra buttons and gyro included.
 
-While the bridge is active, HidHide hides the controller's legacy XInput/HID devices from games, so they do not see the same controller twice. Pause, Exit, Nexus or a failed connection removes that rule again.
+While the bridge is active, HidHide hides the controller's legacy XInput/HID devices from games, so they do not see the same controller twice. HidHide does not close a connection that is already open, so a controller that was on before the bridge is reconnected once, as if you unplugged it and plugged it in. Pause, Exit, Nexus or a failed connection removes that rule again.
 
 ### Gyro reconstruction
 

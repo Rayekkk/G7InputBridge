@@ -286,7 +286,14 @@ internal sealed class ControllerService : ServiceBase
                     // Dock <-> cable switch: a lease taken for the other root would fail the new session.
                     else if(hiding is not null && receivers.Length==1 && ReceiverPresence.IsSessionRoot(receivers[0].InstanceId) &&
                         !string.Equals(hiding.Root,receivers[0].InstanceId,StringComparison.OrdinalIgnoreCase))ReleaseHiding();
-                    if(gate.HoldHiding && !paused && receivers.Length==1 && !config.InputOnly)hiding??=PhysicalHideLease.BeforeConnection(receivers[0].Location,receivers[0].InstanceId);
+                    if(gate.HoldHiding && !paused && receivers.Length==1 && !config.InputOnly && hiding is null) {
+                        hiding=PhysicalHideLease.BeforeConnection(receivers[0].Location,receivers[0].InstanceId);
+                        // The controller was on before the bridge, so Steam can already have it open.
+                        if(hiding is not null && gate.ReconnectAfterHiding(hiding.NewlyHidden,present && ReceiverPresence.IsSessionRoot(receivers[0].InstanceId))) {
+                            PhysicalHideLease.Reconnect(hiding.Root);
+                            state.Phase="Reconnecting the controller";ServiceFiles.Publish(state);await Task.Delay(2000,stop);continue;
+                        }
+                    }
                     if(action!=GateAction.Start) {
                         bool otherMode=!present && ReceiverScanner.OtherModePresent();
                         state.Attention=gate.Released?"connection":otherMode?"controller-mode":"";
@@ -311,7 +318,7 @@ internal sealed class ControllerService : ServiceBase
                         ServiceFiles.Publish(state);await Task.Delay(500,stop);continue;
                     }
                     var device=devices[0];unreportedSince=null;
-                    bool received=false;
+                    bool received=false;string? reconnect=null;
                     try {
                         await using var session=new BridgeSession();
                         session.Log+=ServiceFiles.Log;
@@ -370,7 +377,8 @@ internal sealed class ControllerService : ServiceBase
                                             if(hiding is null) {
                                                 hiding=new PhysicalHideLease(session.NativeInstanceId,device.PhysicalKey);
                                                 // First pairing: close and reopen once with the complete hide list
-                                                // already active, so applications cannot keep an earlier XInput handle.
+                                                // already active; the reconnect below ends handles other applications have.
+                                                if(gate.ReconnectAfterHiding(hiding.NewlyHidden,true))reconnect=hiding.Root;
                                                 state.Phase="First pairing; closing previous physical input connection";
                                                 ServiceFiles.Log(state.Phase);ServiceFiles.Publish(state);break;
                                             }
@@ -403,6 +411,7 @@ internal sealed class ControllerService : ServiceBase
                     } finally {
                         if(!stop.IsCancellationRequested)Ended(gate.SessionEnded(received,hidingApplies));
                     }
+                    if(reconnect is not null && !stop.IsCancellationRequested)PhysicalHideLease.Reconnect(reconnect);
                     if(received)lastError="";else failed++;
                     await Task.Delay(2000,stop);
                 } catch(OperationCanceledException) when(stop.IsCancellationRequested) {break;}

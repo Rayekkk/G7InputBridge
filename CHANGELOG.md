@@ -2,6 +2,20 @@
 
 All notable changes to G7 InputBridge, newest first.
 
+## [1.2.1] - 2026-12-29
+
+### ✨ Added
+
+- **Double input from Steam's Xbox driver:** the app says when Steam's Xbox Extended Feature Support driver is installed, because Steam
+  can then read the physical controller past HidHide. The [guide](docs/GUIDE.md#two-controllers-in-steam) explains how to remove it.
+  The saved diagnostics show whether the driver is there.
+
+### 🐛 Fixed
+
+- Steam or a game kept the physical controller when it was on before the bridge started or resumed, which gave double input. The bridge now
+  reconnects the controller once after hiding it, which takes about 10 seconds. Tested on the white G7 Pro's receiver (`3537:1004`);
+  not tested yet on the USB cable, after a Windows restart or after a pause.
+
 ## [1.2.0] - 2026-12-29
 
 ### ✨ Added

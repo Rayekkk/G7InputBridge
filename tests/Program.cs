@@ -674,6 +674,17 @@ var tests = new (string Name, Action Body)[] {
         var unused=PolishText.Strings.Keys.Where(english=>!used.Contains(english)).ToArray();
         if(unused.Length!=0)throw new Exception("Unused Polish text: "+string.Join(" | ",unused));
     }),
+    ("A newly hidden controller reconnects once, and again only after the output worked", () => {
+        var gate=new ConnectionGate();
+        True(!gate.ReconnectAfterHiding(newlyHidden:true,controllerPresent:false));
+        True(!gate.ReconnectAfterHiding(newlyHidden:false,controllerPresent:true));
+        True(gate.ReconnectAfterHiding(true,true));
+        // The reconnect itself shows the controller as absent; that must not allow another one.
+        gate.Next(false);gate.Next(true);True(!gate.ReconnectAfterHiding(true,true));
+        for(int i=1;i<ConnectionGate.MaximumFailures;i++)Equal(GateAction.Wait,gate.OutputFailed());
+        True(!gate.ReconnectAfterHiding(true,true));Equal(GateAction.Release,gate.OutputFailed());
+        gate.OutputStarted();True(gate.ReconnectAfterHiding(true,true));
+    }),
     ("Release tags compare as versions and pre-releases are never offered", () => {
         Equal(new Version(1,2,3),UpdateCheck.ParseTag("v1.2.3"));Equal(new Version(1,2,0),UpdateCheck.ParseTag("1.2"));
         True(UpdateCheck.ParseTag("v1.3.0-rc.2") is null);True(UpdateCheck.ParseTag("latest") is null);True(UpdateCheck.ParseTag("") is null);

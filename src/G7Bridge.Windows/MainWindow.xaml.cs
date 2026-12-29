@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private RegisteredWaitHandle? showWait;
     private TrayIcon? tray;
     private IntPtr menuBitmap;
-    private bool steamRunning=true;
+    private bool steamRunning=true,steamXboxDriver;
     private long nextSteamCheck;
     private readonly DispatcherTimer statusTimer=new(){Interval=TimeSpan.FromMilliseconds(350)};
     private readonly DispatcherTimer inputTimer=new(){Interval=TimeSpan.FromMilliseconds(33)};
@@ -176,9 +176,10 @@ public partial class MainWindow : Window
             Pause.Content=last.Paused?L.Text("Resume","Hervatten"):L.Text("Pause","Pauzeren");
             // An earlier start/stop error is history once the bridge is ready again.
             if(lastProblem is not null){if(Ready || startProblem && Current)lastProblem=null;else{Attention(lastProblem);return;}}
-            if(Environment.TickCount64>=nextSteamCheck){nextSteamCheck=Environment.TickCount64+2000;steamRunning=SteamRunning();}
+            if(Environment.TickCount64>=nextSteamCheck){nextSteamCheck=Environment.TickCount64+2000;steamRunning=SteamRunning();steamXboxDriver=SteamXboxDriver();}
             if(last.Paused && Current)ShowStatus(L.Text("Paused","Gepauzeerd"),L.Text("The controller works directly in games, without Steam Input. Resume here, from the tray menu, or hold View + Menu for 2 s.","De controller werkt direct in games, zonder Steam Input. Hervat hier, via het systeemvakmenu of houd View + Menu 2 s ingedrukt."),Tone.Neutral);
             else if(Ready && !steamRunning)ShowStatus(L.Text("Ready, start Steam","Klaar, start Steam"),L.Text("Steam is not running. The virtual controller works through Steam Input, so start Steam to play.","Steam draait niet. De virtuele controller werkt via Steam Input, dus start Steam om te spelen."),Tone.Caution);
+            else if(Ready && steamXboxDriver)ShowStatus(L.Text("Ready, but Steam can see two controllers","Klaar, maar Steam kan twee controllers zien"),L.Text("If every button works twice, Steam is also reading the physical controller through its Xbox driver, which HidHide cannot block. Uninstall Xbox Extended Feature Support in Steam → Settings → Controller, then restart Windows.","Werkt elke knop dubbel, dan leest Steam ook de fysieke controller via zijn Xbox-driver, die HidHide niet kan blokkeren. Verwijder Xbox Extended Feature Support in Steam → Instellingen → Controller en herstart Windows."),Tone.Caution);
             else if(Ready)ShowStatus(L.Text("Ready to play","Klaar om te spelen"),L.Text("Extra buttons and gyro can be assigned in Steam Input.","Extra knoppen en gyro kun je in Steam Input toewijzen."),Tone.Good);
             else if(!Current)ShowStatus(L.Text("Waiting for the controller service","De controllerdienst reageert nog niet"),L.Text("Connection and gyro activation are handled automatically.","Verbinden en gyrostart worden automatisch afgehandeld."),Tone.Caution);
             else if(last.Connected)ShowStatus(L.Text("Preparing controller…","Controller voorbereiden…"),L.Text("Connection and gyro activation are handled automatically.","Verbinden en gyrostart worden automatisch afgehandeld."),Tone.Caution);
@@ -283,6 +284,14 @@ public partial class MainWindow : Window
         finally{rumbleBusy=false;}
     }
 
+    // Steam's Xbox Extended Feature Support driver sits below HidHide on every Xbox (GIP) controller, so Steam still reads a hidden one.
+    private static bool SteamXboxDriver()
+    {
+        try {
+            using var xbox=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{05f5cfe2-4733-4950-a6bb-07aad01a3a84}");
+            return xbox?.GetValue("LowerFilters") is string[] filters && filters.Contains("steamxbox",StringComparer.OrdinalIgnoreCase);
+        } catch(System.Security.SecurityException) {return false;}
+    }
     private static bool SteamRunning()
     {
         var found=System.Diagnostics.Process.GetProcessesByName("steam");
@@ -362,7 +371,7 @@ public partial class MainWindow : Window
         if(save.ShowDialog(owner)!=true)return;
         try {File.WriteAllText(save.FileName,JsonSerializer.Serialize(new{
             Version=Updater.Current.ToString(3),Windows=Environment.OSVersion.VersionString,ServiceState=GetState()?.ToString()??(accessDenied?"access denied":"not installed"),
-            Problem=lastProblem,Shown=Details.Text,Devices=ReceiverScanner.Describe(),Service=last,VirtualController=controller?.Observation,
+            Problem=lastProblem,Shown=Details.Text,Devices=ReceiverScanner.Describe(),SteamXboxDriver=SteamXboxDriver(),Service=last,VirtualController=controller?.Observation,
             ServiceLog=LastLines("service.log",200),SetupError=LastLines("setup-error.txt",40)},
             new JsonSerializerOptions{WriteIndented=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping}));}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
