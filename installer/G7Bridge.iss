@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.1"
+  #define AppVersion "1.2.0"
 #endif
 #ifndef PackageDir
   #define PackageDir "..\artifacts\package"
@@ -106,6 +106,7 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: postinstall nowa
 var
   DriverRestartRequired: Boolean;
   Prepared: Boolean;
+  ConfigureError: String;
 
 function ErrorLog: String;
 begin
@@ -114,7 +115,22 @@ end;
 
 function CanLaunch: Boolean;
 begin
-  Result := not DriverRestartRequired;
+  Result := not DriverRestartRequired and (ConfigureError = '');
+end;
+
+// Inno shows an exception from ssPostInstall and then finishes as if nothing happened, so report it here too.
+function GetCustomSetupExitCode: Integer;
+begin
+  if ConfigureError <> '' then Result := 1 else Result := 0;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and (ConfigureError <> '') then
+  begin
+    WizardForm.FinishedLabel.Caption := ConfigureError;
+    WizardForm.FinishedLabel.AdjustHeight;
+  end;
 end;
 
 // The updater starts Setup while the app is still closing: give it time before the AppMutex prompt.
@@ -200,10 +216,11 @@ begin
   if CurStep = ssPostInstall then
   begin
     WizardForm.StatusLabel.Caption := CustomMessage('Configuring');
-    if not Exec(ExpandConstant('{app}\{#AppExe}'), '--configure-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
-      RaiseException(FmtMessage(CustomMessage('Failed'), [IntToStr(Code), ErrorLog]));
-    if (Code <> 0) and (Code <> 3010) then
-      RaiseException(FmtMessage(CustomMessage('Failed'), [IntToStr(Code), ErrorLog]));
+    if not Exec(ExpandConstant('{app}\{#AppExe}'), '--configure-service', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) or ((Code <> 0) and (Code <> 3010)) then
+    begin
+      ConfigureError := FmtMessage(CustomMessage('Failed'), [IntToStr(Code), ErrorLog]);
+      RaiseException(ConfigureError);
+    end;
     DriverRestartRequired := Code = 3010;
   end;
 end;

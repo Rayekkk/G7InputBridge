@@ -26,6 +26,7 @@ internal sealed class TrayIcon : IDisposable
     internal Func<IReadOnlyList<TrayMenuItem>>? MenuItems {get;set;}
     internal event Action? Activated;
 
+    internal bool Added=>added;
     internal TrayIcon()
     {
         AllowDarkMenus();
@@ -40,7 +41,8 @@ internal sealed class TrayIcon : IDisposable
         if(disposed){DestroyIcon(newIcon);return;}
         var old=icon;icon=newIcon;tip=tooltip.Length>127?tooltip[..127]:tooltip;
         var data=Data(NIF_MESSAGE|NIF_ICON|NIF_TIP|NIF_SHOWTIP);
-        if(!added){added=Shell_NotifyIcon(NIM_ADD,ref data);if(added){data.uTimeoutOrVersion=NOTIFYICON_VERSION_4;Shell_NotifyIcon(NIM_SETVERSION,ref data);}}
+        // A busy Explorer can report a failed add although it added the icon; then only a change succeeds.
+        if(!added){added=Shell_NotifyIcon(NIM_ADD,ref data) || Shell_NotifyIcon(NIM_MODIFY,ref data);if(added){data.uTimeoutOrVersion=NOTIFYICON_VERSION_4;Shell_NotifyIcon(NIM_SETVERSION,ref data);}}
         else Shell_NotifyIcon(NIM_MODIFY,ref data);
         if(old!=IntPtr.Zero)DestroyIcon(old);
     }

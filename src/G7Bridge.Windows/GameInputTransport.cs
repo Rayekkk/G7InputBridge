@@ -56,13 +56,24 @@ internal sealed class GameInputTransport : IDisposable
     {
         var items=new NativeInfo[16];Check(g7_enumerate(location,items,16,out uint count),"Finding GameInput devices",runtimeOperation:true);
         return items.Take((int)count).Where(d=>G7DeviceCatalog.IsSupported(d.Vendor,d.Product)).Select(d=>
-            new ControllerDevice(d.Id,$"GameSir {d.Vendor:X4}:{d.Product:X4}, {(d.Id.StartsWith("GIP:",StringComparison.Ordinal)?"direct GIP input":"Windows GameInput")}",d.Product,d.Key)).ToArray();
+            // A direct GIP item always has product 106B as its marker, so the real ID comes from the USB instance.
+            new ControllerDevice(d.Id,$"GameSir {(d.Id.StartsWith(@"GIP:USB\",StringComparison.Ordinal) && d.Id.Length>=25?d.Id[8..25]:$"{d.Vendor:X4}:{d.Product:X4}")}, {(d.Id.StartsWith("GIP:",StringComparison.Ordinal)?"direct GIP input":"Windows GameInput")}",d.Product,d.Key)).ToArray();
+    }
+    private static (string Instance,Task<IReadOnlyList<ControllerDevice>> Run)? pending;
+    // GameInput's own enumeration (100A only) can stall for minutes in the SYSTEM service and cannot be cancelled,
+    // so a slow one is left running and asked again. Null: no answer yet.
+    public static async Task<IReadOnlyList<ControllerDevice>?> EnumerateAsync(string location,string instance,CancellationToken stop)
+    {
+        if(pending is not { } current || current.Instance!=instance)pending=current=(instance,Task.Run(()=>Enumerate(location)));
+        if(await Task.WhenAny(current.Run,Task.Delay(1000,stop))!=current.Run){stop.ThrowIfCancellationRequested();return null;}
+        pending=null;return await current.Run;
     }
     public GameInputTransport(ControllerDevice device,Action<string> logger)
     {
         log=logger;
         int result=g7_open_v2(device.Key,out handle,out var info,out uint stage);
-        string step=stage switch {1=>"starting runtime",2=>"waiting for device list and selected device",3=>"reading device information",4=>"registering raw input",_=>"opening input"};
+        string step=stage switch {1=>"starting runtime",2=>"waiting for device list and selected device",3=>"reading device information",4=>"registering raw input",10=>"waiting for the GIP provider",_=>"opening input"};
+        if(result<0 && !string.IsNullOrEmpty(info.Reports))log("GameSir channel: "+info.Reports);
         Check(result,"Opening GameInput channel / "+step,runtimeOperation:stage==1);
         PhysicalKey=info.Key;
         var instance=new StringBuilder(1024);
@@ -71,7 +82,7 @@ internal sealed class GameInputTransport : IDisposable
             (!string.IsNullOrWhiteSpace(device.PhysicalKey) && info.Key!=device.PhysicalKey)) {
             Dispose();throw new IOException("The selected GameInput device has changed. Reconnect the controller.");
         }
-        log($"Windows GameInput opened: {info.Vendor:X4}:{info.Product:X4}, family={info.Family}, kinds=0x{info.Kinds:X}.");
+        log($"Windows GameInput opened: {(InstanceId.Length!=0?InstanceId:$"{info.Vendor:X4}:{info.Product:X4}")}, family={info.Family}, kinds=0x{info.Kinds:X}.");
         log("Background input for controller, Guide and Share requested. The Microsoft Xbox driver remains active.");
         log("GameInput reports: "+info.Reports);
         log("Physical USB location: "+(string.IsNullOrWhiteSpace(PhysicalKey)?"unknown, automatic mode switch refused":PhysicalKey));
@@ -99,7 +110,8 @@ internal sealed class GameInputTransport : IDisposable
             }
             int result=g7_read(handle,raw,(uint)raw.Length,out var id,out var size,out _,out var dropped);
             Check(result,"Reading GameInput report");
-            if(dropped!=lastDropped) {lastDropped=dropped;log($"GameInput: {dropped} stale/overflow queue packets discarded.");}
+            if(dropped>lastDropped) { // pad reports carry no count (0)
+                lastDropped=dropped;log($"GameInput: {dropped} stale/overflow queue packets discarded.");}
             if(result==0) {
                 if(seenReports.Add((id,size)))log($"GameInput raw id=0x{id:X2}, {size} bytes: {Convert.ToHexString(raw.AsSpan(0,(int)size))}");
                 var packet=GameInputPackets.Normalize(id,raw.AsSpan(0,(int)size));

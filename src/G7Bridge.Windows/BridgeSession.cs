@@ -53,6 +53,8 @@ internal sealed class BridgeSession : IAsyncDisposable
 
     public BridgeSettings Settings { get { lock(sync) return SettingsStore.Clone(settings); } set { SettingsValidation.Validate(value);lock(sync) settings=SettingsStore.Clone(value); } }
     public SessionStatus Status { get { lock(sync) return new(packets,telemetryPackets,latest,input.Snapshot(clock.ElapsedMilliseconds,settings),connected,steam is not null,steam?.HapticPackets??0,phase,gyroRequested,pad.Info); } }
+    // The controller settings are being read or saved; another setting has to wait.
+    public bool PadBusy {get{lock(sync)return pad.Busy;}}
     public bool IsRunning=>running is { IsCompleted:false };
     public string NativeInstanceId {get{lock(sync)return nativeInstanceId;}}
     public long OutputReports {get{lock(sync)return steam?.Reports??0;}}
@@ -128,7 +130,8 @@ internal sealed class BridgeSession : IAsyncDisposable
                     try {
                         if(beginPending) {transport.Write(G7Protocol.BeginSession(++seq));beginPending=false;}
                         transport.Write(G7Protocol.Heartbeat(++seq));
-                    } catch(IOException ex) when(!GameInputTransport.IsDisconnected(ex)) {
+                    // Only a channel that never delivered motion data counts as denied; a later failure ends the session and it is reopened.
+                    } catch(IOException ex) when(!GameInputTransport.IsDisconnected(ex) && telemetryPackets==gyroAtStart) {
                         heartbeatEnabled=false;
                         // Without heartbeats no telemetry will come; keep the Windows pad usable.
                         lock(sync){phase="Additional GameSir channel denied, ordinary input remains active";input.ExpectTelemetry=false;}
@@ -143,7 +146,7 @@ internal sealed class BridgeSession : IAsyncDisposable
                         if(pad.Info.ButtonsChecked && input.FastAllowed!=pad.Info.FastButtons)input.FastAllowed=pad.Info.FastButtons;
                         if(!padRead && now-started>=PadConfigurator.SettleMilliseconds && input.Snapshot(now,settings).HasTelemetry){padRead=true;padAvailable=true;pad.Refresh();}
                         // An unanswered automatic read is retried a little later (reads only).
-                        else if(padRead && pad.Info.Access==PadAccess.Failed && !pad.Info.ButtonsChecked && padRetries<PadConfigurator.AutomaticRetries) {
+                        else if(padRead && pad.Info.Access==PadAccess.Failed && (!pad.Info.ButtonsChecked || pad.Info.DockLight<0) && padRetries<PadConfigurator.AutomaticRetries) {
                             if(nextPadRetry==0)nextPadRetry=now+PadConfigurator.RetryMilliseconds;
                             else if(now>=nextPadRetry){nextPadRetry=0;padRetries++;Log?.Invoke("Reading controller settings again.");pad.Refresh();}
                         }
@@ -354,9 +357,11 @@ internal sealed class BridgeSession : IAsyncDisposable
         var deadline=Stopwatch.StartNew();string? lastId=null,lastSeen=null;int stable=0;
         while(deadline.ElapsedMilliseconds<G7SessionSetup.ReenumerationTimeoutMilliseconds) {
             await Task.Delay(350,stop);
-            var devices=GameInputTransport.Enumerate(key).Where(d=>d.PhysicalKey==key).ToArray();
+            // Only a started GIP root is enumerated: without one GameInput would be asked, which can stall for minutes.
+            bool back=ReceiverScanner.Scan()?.Any(r=>r.Location==key && ReceiverPresence.IsSessionRoot(r.InstanceId) && ReceiverScanner.Started(r.InstanceId))==true;
+            var devices=back?GameInputTransport.Enumerate(key).Where(d=>d.PhysicalKey==key).ToArray():[];
             var candidates=devices.Where(d=>G7DeviceCatalog.IsSessionIdentity(G7DeviceCatalog.Vendor,d.ProductId)).ToArray();
-            var seen=devices.Length==0?"temporarily absent":string.Join(", ",devices.Select(d=>$"3537:{d.ProductId:X4}"));
+            var seen=devices.Length==0?"temporarily absent; GameSir USB devices: "+string.Join("; ",ReceiverScanner.Describe()):string.Join(", ",devices.Select(d=>d.Name));
             if(seen!=lastSeen){lastSeen=seen;Log?.Invoke("Windows devices at the same USB location: "+seen);}
             if(candidates.Length!=1){stable=0;continue;}
             var target=candidates[0];stable=target.Key==lastId?stable+1:1;lastId=target.Key;
@@ -365,7 +370,7 @@ internal sealed class BridgeSession : IAsyncDisposable
             try {opened=Open(target);stop.ThrowIfCancellationRequested();return(opened,target);}
             catch {opened?.Dispose();throw;}
         }
-        throw new IOException("The Windows startup request did not produce a stable GIP identity at the same USB location. Last seen: "+lastSeen+". Save diagnostics; this startup sequence will not be repeated.");
+        throw new IOException("The Windows startup request did not produce a stable GIP identity at the same USB location. Last seen: "+lastSeen+". Save diagnostics if this persists.");
     }
 
     private void TryNeutralFlush(GameInputTransport transport)

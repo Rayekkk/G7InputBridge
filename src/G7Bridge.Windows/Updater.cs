@@ -47,7 +47,14 @@ internal static class Updater
             await using var input=await response.Content.ReadAsStreamAsync(cancel);
             await using var output=File.Create(partial);
             var buffer=new byte[81920];long done=0;int read;
-            while((read=await input.ReadAsync(buffer,cancel))>0) {
+            using var idle=CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            async Task<int> Next()
+            {
+                idle.CancelAfter(TimeSpan.FromSeconds(60));
+                try {return await input.ReadAsync(buffer,idle.Token);}
+                catch(OperationCanceledException) when(!cancel.IsCancellationRequested) {throw new IOException("No data received for 60 seconds.");}
+            }
+            while((read=await Next())>0) {
                 await output.WriteAsync(buffer.AsMemory(0,read),cancel);done+=read;
                 if(total>0)progress?.Report((double)done/total.Value);
             }

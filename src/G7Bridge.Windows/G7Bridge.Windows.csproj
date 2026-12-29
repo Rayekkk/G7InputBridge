@@ -18,6 +18,8 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>false</PublishSingleFile>
     <SelfContained>true</SelfContained>
+    <!-- The bundled runtime is never patched by Windows Update, so it is pinned here and does not depend on the installed SDK. -->
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
@@ -34,6 +36,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Nefarius.Drivers.HidHide" Version="3.5.1" />
-    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.15" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
   </ItemGroup>
 </Project>

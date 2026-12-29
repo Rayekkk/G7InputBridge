@@ -167,7 +167,7 @@ internal static class ServiceSetup
         }
     }
 
-    private static void SecureDirectory(string directory, SecurityIdentifier reader)
+    internal static void SecureDirectory(string directory, SecurityIdentifier reader)
     {
         var acl = new DirectorySecurity(); acl.SetAccessRuleProtection(true, false);
         // Any user can create a folder in ProgramData before setup runs, and its owner could change these rights back.

@@ -31,14 +31,14 @@ public static class PolishText
         ["Vibration strength"] = "Siła wibracji",
         ["Updates"] = "Aktualizacje",
         ["Installed version: {0}"] = "Zainstalowana wersja: {0}",
-        ["Check for updates when the app starts (once a day)"] = "Sprawdzaj przy uruchomieniu (raz dziennie)",
+        ["Check for updates once a day"] = "Sprawdzaj aktualizacje raz dziennie",
         ["Check now"] = "Sprawdź teraz",
         ["Download and install"] = "Pobierz i zainstaluj",
         ["Updates come from the GitHub releases of {0}. The installer is checked against the published SHA-256 before it starts."] =
             "Aktualizacje pochodzą z wydań {0} na GitHubie. Przed uruchomieniem instalator jest sprawdzany z opublikowaną sumą SHA-256.",
         ["Diagnostics"] = "Diagnostyka",
         ["Open log folder"] = "Otwórz folder logów",
-        ["Diagnostics contain device identifiers and recent service messages; review them before sharing."] = "Diagnostyka zawiera identyfikatory urządzeń i ostatnie komunikaty usługi; przejrzyj ją przed udostępnieniem.",
+        ["Diagnostics contain device identifiers, file paths and recent service messages; review them before sharing."] = "Diagnostyka zawiera identyfikatory urządzeń, ścieżki plików i ostatnie komunikaty usługi; przejrzyj ją przed udostępnieniem.",
         ["About"] = "O programie",
         ["Start with Windows is only available for the installed app."] = "Uruchamianie z Windows działa tylko w zainstalowanej aplikacji.",
         ["Checking GitHub…"] = "Sprawdzanie GitHuba…",
@@ -99,8 +99,12 @@ public static class PolishText
         ["Steam is not running. The virtual controller works through Steam Input, so start Steam to play."] = "Steam nie jest uruchomiony. Wirtualny kontroler działa przez Steam Input, więc uruchom Steama, żeby grać.",
         ["Test rumble (0.4 s)"] = "Test wibracji (0,4 s)",
         ["Testing both main motors…"] = "Testowanie obu głównych silników…",
-        ["The bridge could not connect three times, so the physical controller works normally again. Turn the controller off and on to retry."] =
-            "Mostek trzy razy nie zdołał się połączyć, więc fizyczny kontroler znowu działa normalnie. Wyłącz i włącz kontroler, żeby spróbować ponownie.",
+        ["The bridge could not connect three times, so the physical controller works normally again. Turn the controller off and on to retry. Save diagnostics if this persists."] =
+            "Mostek trzy razy nie zdołał się połączyć, więc fizyczny kontroler znowu działa normalnie. Wyłącz i włącz kontroler, żeby spróbować ponownie. Jeśli to się powtarza, zapisz diagnostykę.",
+        ["The bridge cannot connect to the controller. Turn the controller off and on, or reconnect its receiver or cable. Save diagnostics if this persists."] =
+            "Mostek nie może połączyć się z kontrolerem. Wyłącz i włącz kontroler albo podłącz ponownie jego odbiornik lub kabel. Jeśli to się powtarza, zapisz diagnostykę.",
+        ["HidHide is set up for another program. In HidHide Configuration Client, turn off the inverse application list, and turn on device hiding or remove the devices listed there."] =
+            "HidHide jest skonfigurowany dla innego programu. W HidHide Configuration Client wyłącz odwróconą listę aplikacji oraz włącz ukrywanie urządzeń albo usuń urządzenia z listy.",
         ["The bridge did not accept the command. Reinstall G7 InputBridge if this persists: "] = "Mostek nie przyjął polecenia. Jeśli to się powtarza, zainstaluj G7 InputBridge ponownie: ",
         ["The controller drivers are not ready. Restart Windows after installation. Save diagnostics if this persists."] = "Sterowniki kontrolera nie są gotowe. Uruchom ponownie Windows po instalacji. Jeśli to się powtarza, zapisz diagnostykę.",
         ["The controller works directly in games, without Steam Input. Resume here, from the tray menu, or hold View + Menu for 2 s."] =
@@ -109,6 +113,8 @@ public static class PolishText
         ["The physical controller is still hidden after an interrupted session. Turn the bridge on once, then off, to release it."] =
             "Fizyczny kontroler jest nadal ukryty po przerwanej sesji. Włącz mostek raz i wyłącz go, żeby go zwolnić.",
         ["The service could not be stopped cleanly: "] = "Nie udało się poprawnie zatrzymać usługi: ",
+        ["The G7 Pro is in a mode without gyro and extra buttons. Hold View + X for 3 seconds. If that changes nothing, hold Xbox + Share for 3 seconds."] =
+            "G7 Pro działa w trybie bez żyroskopu i dodatkowych przycisków. Przytrzymaj View + X przez 3 sekundy. Jeśli to nic nie zmieni, przytrzymaj Xbox + Share przez 3 sekundy.",
         ["The test briefly vibrates both main motors."] = "Test krótko uruchamia oba główne silniki wibracji.",
         ["The virtual controller could not start. Save diagnostics for the error details."] = "Nie udało się uruchomić wirtualnego kontrolera. Zapisz diagnostykę, żeby zobaczyć szczegóły błędu.",
         ["The virtual controller disconnected."] = "Wirtualny kontroler się rozłączył.",
@@ -117,7 +123,7 @@ public static class PolishText
         ["This Windows account may not control the G7 InputBridge service. Run the G7 InputBridge installer once to allow all local users."] =
             "To konto Windows nie może sterować usługą G7 InputBridge. Uruchom raz instalator G7 InputBridge, żeby zezwolić wszystkim lokalnym użytkownikom.",
         ["Turn off"] = "Wyłącz",
-        ["Turn on the controller and keep its 2.4 GHz receiver connected."] = "Włącz kontroler i nie odłączaj jego odbiornika 2.4 GHz.",
+        ["Turn on the controller and keep its 2.4 GHz receiver or USB cable connected. Bluetooth is not supported."] = "Włącz kontroler i nie odłączaj jego odbiornika 2.4 GHz ani kabla USB. Bluetooth nie jest obsługiwany.",
         ["Turn on"] = "Włącz",
         ["Turned off"] = "Wyłączony",
         ["Virtual Steam Controller · Windows input"] = "Wirtualny Steam Controller · wejście Windows",

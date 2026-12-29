@@ -6,6 +6,9 @@ using Nefarius.Drivers.HidHide;
 
 namespace G7Bridge.Windows;
 
+// HidHide is set up for another program in a way the bridge does not override.
+internal sealed class HidHideConflictException(string message):IOException(message);
+
 internal sealed class PhysicalHideLease : IDisposable
 {
     private sealed class Journal
@@ -60,30 +63,39 @@ internal sealed class PhysicalHideLease : IDisposable
     }
     // Readable by the tray user: a leftover record means the physical controller is still hidden.
     internal static bool RecordPending=>File.Exists(JournalPath);
-    private static void WriteAtomic(string path,string text)
+    // Flushed before the rename, or a power loss can leave an empty file under the final name.
+    internal static void WriteAtomic(string path,string text)
     {
-        File.WriteAllText(path+".new",text);File.Move(path+".new",path,true);
+        using(var file=File.Create(path+".new")){file.Write(Encoding.UTF8.GetBytes(text));file.Flush(true);}
+        File.Move(path+".new",path,true);
     }
     internal static void CheckAvailable()
     {
         var client=new HidHideControlService();
         if(!client.IsInstalled || !client.IsOperational)throw new IOException("The HidHide driver is not available yet. Complete G7 InputBridge setup.");
-        if(client.IsAppListInverted)throw new IOException("HidHide uses an inverted application list; the existing setting will not be changed.");
+        if(client.IsAppListInverted)throw new HidHideConflictException("HidHide uses an inverted application list; the existing setting will not be changed.");
     }
     internal PhysicalHideLease(string instance,string location):this(instance,InputDescendants(instance))
     {
-        WriteAtomic(PairingPath,JsonSerializer.Serialize(new Pairing{Root=instance,Location=location,Instances=ownership.Instances}));
+        var others=Pairings().Where(p=>p.Location!=location || !string.Equals(p.Root,instance,StringComparison.OrdinalIgnoreCase)).Take(3);
+        WriteAtomic(PairingPath,JsonSerializer.Serialize(others.Prepend(new Pairing{Root=instance,Location=location,Instances=ownership.Instances})));
     }
+    // The latest four, newest first, so switching between dock and cable keeps the controller hidden.
+    private static Pairing[] Pairings()
+    {
+        if(!File.Exists(PairingPath))return [];
+        // A damaged file, or the single pairing of 1.1, only costs a fresh first pairing; it must not block every connection.
+        try {return JsonSerializer.Deserialize<Pairing[]>(File.ReadAllText(PairingPath))??[];}
+        catch(JsonException ex) {ServiceFiles.Log("Stored controller pairings discarded: "+ex.Message);File.Delete(PairingPath);return [];}
+    }
+    // Windows can add an input instance after the first pairing; one that is not hidden would give double input.
+    internal bool CoversCurrentInputs()=>!InputDescendants(Root).Except(ownership.Instances,StringComparer.OrdinalIgnoreCase).Any();
     // A session root must match the pairing exactly (the dock and the cabled controller can share one USB port);
     // a 100A receiver keeps its pre-hiding so the session identity's children appear already hidden.
     internal static PhysicalHideLease? BeforeConnection(string location,string root)
     {
-        if(!File.Exists(PairingPath))return null;
-        Pairing? pair;
-        // A damaged pairing file only costs a fresh first pairing; it must not block every connection.
-        try {pair=JsonSerializer.Deserialize<Pairing>(File.ReadAllText(PairingPath));}
-        catch(JsonException ex) {ServiceFiles.Log("Damaged controller pairing discarded: "+ex.Message);File.Delete(PairingPath);return null;}
-        if(pair is null || pair.Location!=location || (ReceiverPresence.IsSessionRoot(root) && !string.Equals(pair.Root,root,StringComparison.OrdinalIgnoreCase)) || !PhysicalHidePolicy.IsSelectedModel(pair.Root))return null;
+        var pair=Pairings().FirstOrDefault(p=>p.Location==location && (!ReceiverPresence.IsSessionRoot(root) || string.Equals(p.Root,root,StringComparison.OrdinalIgnoreCase)) && PhysicalHidePolicy.IsSelectedModel(p.Root));
+        if(pair is null)return null;
         var inputs=pair.Instances.Where(id=>!string.Equals(id,pair.Root,StringComparison.OrdinalIgnoreCase)).ToArray();
         if(inputs.Length is <1 or >16)throw new IOException("Invalid stored controller pairing.");
         return new(pair.Root,inputs);
@@ -93,7 +105,7 @@ internal sealed class PhysicalHideLease : IDisposable
         if(!PhysicalHidePolicy.IsSelectedModel(instance))throw new IOException("No unique GameSir session device instance to hide: "+instance);
         if(File.Exists(JournalPath))throw new IOException("A previous hiding rule must be recovered first.");
         var blocked=api.BlockedInstanceIds.ToArray();bool active=api.IsActive;
-        if(!PhysicalHidePolicy.CanActivate(active,api.IsAppListInverted,blocked,instance,instances))throw new IOException("HidHide has inactive rules for other devices; those rules will not be activated.");
+        if(!PhysicalHidePolicy.CanActivate(active,api.IsAppListInverted,blocked,instance,instances))throw new HidHideConflictException("HidHide has inactive rules for other devices; those rules will not be activated.");
         string app=Environment.ProcessPath!;
         ownership=new(){AppPath=app,Instance=instance,Instances=instances,AddedInstances=instances.Except(blocked,StringComparer.OrdinalIgnoreCase).ToArray(),InitialBlocked=blocked,
             AddedInstance=false,
@@ -111,7 +123,8 @@ internal sealed class PhysicalHideLease : IDisposable
     private PhysicalHideLease(Journal journal)=>ownership=journal;
     internal static void Recover(string? installedExecutable=null)
     {
-        if(!File.Exists(JournalPath))return;
+        // Without the driver nothing is hidden; the record waits for its return, so setup can reinstall HidHide.
+        if(!File.Exists(JournalPath) || !new HidHideControlService().IsDriverNodePresent)return;
         Journal? journal;
         try {journal=JsonSerializer.Deserialize<Journal>(File.ReadAllText(JournalPath));}
         catch(JsonException ex) {

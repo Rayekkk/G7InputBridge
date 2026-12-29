@@ -288,9 +288,11 @@ HRESULT OpenDirectVendorChannel(const wchar_t* instance,std::shared_ptr<VendorCh
         if(!instance || std::none_of(roots.begin(),roots.end(),[&](auto const& r){return _wcsicmp(r.instance.c_str(),instance)==0;}))return HRESULT_FROM_WIN32(ERROR_DUP_NAME);
         output=std::make_shared<VendorChannel>();auto& channel=*output;
         Apartment apartment;channel.factory=GetFactory();
-        const auto deadline=GetTickCount64()+3000;
+        // Right after a dock <-> cable switch the old provider can still count as connected, and after sign-in the new one
+        // can be late: wait for exactly one. Must stay below the service's 12 s stop limit.
+        const auto deadline=GetTickCount64()+8000;
         std::vector<winrt::com_ptr<Sink>> providers;
-        do {providers=channel.factory->Connected();if(!providers.empty())break;Sleep(20);}while(GetTickCount64()<deadline);
+        do {providers=channel.factory->Connected();if(providers.size()==1)break;Sleep(20);}while(GetTickCount64()<deadline);
         if(providers.size()!=1)return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
         channel.sink=providers.front();channel.sink->Attach(channel.inbox);
         {std::lock_guard lock(channel.inbox->mutex);channel.inbox->note=L"Direct GIP input: one verified GameSir USB root and one provider; independent buttons, sticks and gyro";}
@@ -365,6 +367,7 @@ static HRESULT SendVendor(const std::shared_ptr<VendorChannel>& channel,const ui
     try {
         Apartment apartment;
         if(channel->device && !(channel->device->GetDeviceStatus()&GameInputDeviceConnected))return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        if(!channel->sink->Connected())return GAMEINPUT_E_DEVICE_DISCONNECTED;
         auto providers=channel->factory->Connected();
         if(providers.size()!=1 || providers.front().get()!=channel->sink.get())return HRESULT_FROM_WIN32(ERROR_DUP_NAME);
         // Message class A/Command, vendor command 0F. The driver supplies the GIP header.

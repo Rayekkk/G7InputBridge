@@ -19,8 +19,7 @@ G7 Bridge proved the idea: a G7 Pro on its receiver can become a virtual Steam C
 ### More of the controller
 - **USB cable support**: the controller on its cable (`3537:1003`) works like the receiver. With both plugged in, the bridge uses the one the controller is on.
 - **Newer receivers**: the GIP identity `3537:1004` of the White Trimode dock.
-- **Wuchang edition**: the G7 Pro Wuchang edition on its receiver (`3537:10A8`) and on its cable (`3537:10A7`).
-- **Amber Flame edition**: the G7 Pro Tri-mode Amber Flame on its receiver (`3537:10C3`), not tested yet.
+- **Other editions**: every G7 Pro edition except the G7 Pro 8K, see [Supported editions](#supported-editions).
 - **Controller settings stored in the pad**: polling rate, motor strength, sleep timer, dock light, wake on lift and firmware version, read and written the way Nexus does, each change read back to confirm it.
 - **Faster input**: sticks are read every 2 ms (about 500 reports a second to Steam instead of 125), and standard buttons that your profile does not remap come from the Windows reading, 5 to 12 ms earlier.
 
@@ -35,7 +34,7 @@ G7 Bridge proved the idea: a G7 Pro on its receiver can become a virtual Steam C
 ### Reliability
 - The physical controller is released after repeated virtual-output failures, input is neutralised after 500 ms of silence, and a timestamp overflow after about 10 days of uptime is fixed.
 - The Windows pad keeps working when the vendor channel is denied; creating and closing the virtual controller is time-limited; rumble writes are retried instead of disabled; hiding records and settings are written atomically.
-- Updated components: .NET 10.0.15, HIDMaestro 2.4.1, GameInput 4.1.315. The unused UsbDk/libusb transports are gone, and dropping WinForms and the WinRT projection makes the package about 60 MB smaller.
+- Updated components: .NET 10.0.16, HIDMaestro 2.4.1, GameInput 4.1.315. The unused UsbDk/libusb transports are gone, and dropping WinForms and the WinRT projection makes the package about 60 MB smaller.
 
 ### Removed or changed
 - The separate Dutch manual is gone; the README and this guide are the only manual. The Dutch interface stays.
@@ -116,22 +115,42 @@ Recommended Steam Input gyro settings:
 | What you see | What to do |
 | --- | --- |
 | **Waiting for the G7 Pro** | Turn the controller on, keep the receiver or cable plugged in, close Nexus |
+| **The G7 Pro is in a mode without gyro and extra buttons…** | See [Controller mode](#controller-mode) |
 | **Close GameSir Nexus…** | Exit Nexus completely, including its tray icon |
 | **More than one GameSir receiver or cabled controller…** | Unplug the one you do not use |
 | **Ready, start Steam** | Start Steam; the virtual controller is ready |
+| **The bridge cannot connect to the controller…** | Turn the controller off and on, or reconnect the receiver or cable; if it persists, use **Settings → Save diagnostics** |
+| **HidHide is set up for another program…** | In HidHide Configuration Client, turn off the inverse application list; then turn on device hiding, or remove the devices listed there |
 | **The bridge could not connect three times…** | Turn the controller off and on to retry; the physical controller works normally meanwhile |
 | **The controller drivers are not ready…** | Restart Windows; if it persists, use **Settings → Save diagnostics** |
 | **The physical controller is still hidden…** | Turn the bridge on once and off again |
 | Gyro or extra buttons do nothing in a game | Enable Steam Input for that game and bind them in its layout |
 | Gyro drifts at rest | Run **Calibrate at rest**, then Steam's calibration |
+| Every button works twice in a game | The game opened the controller before the bridge hid it. Turn the controller off and on (unplug and replug the cable), or restart the game |
+| **XBOX Synthetic Gamepad Bus** shows Code 10 in Device Manager | A known [HidHide issue](https://github.com/nefarius/HidHide/issues/223); the bridge does not use that device |
 | A game outside Steam sees no controller | Pause the bridge (View + Menu for 2 s) or add the game to Steam |
 | Setup fails | Read `%PROGRAMDATA%\G7InputBridge\setup-error.txt` and the Inno Setup log in `%TEMP%` |
 
-**Reporting a problem:** use **Settings → Save diagnostics** and attach the file to an [issue](https://github.com/Rayekkk/G7InputBridge/issues). It contains device IDs, so look through it before posting it publicly.
+**Reporting a problem:** use **Settings → Save diagnostics** and attach the file to an [issue](https://github.com/Rayekkk/G7InputBridge/issues). It contains the app and Windows versions, the connected GameSir USB devices, the latest service log, device IDs and file paths, so look through it before posting it publicly.
+
+### Controller mode
+
+The bridge needs the controller's Xbox (GIP) mode. The G7 Pro leaves it when the active profile uses 1000 Hz or keyboard and mouse bindings, or when GameSir's advanced driver mode (HID) is on. In Device Manager, that mode shows as `3537:6700` on the cable or `3537:6701` on the receiver, on every edition reported so far. Its native HID mode shows as `3537:1022`.
+
+Try these shortcuts in order. The controller reconnects when the mode changes:
+
+1. Hold **View + X** for 3 seconds. It switches between advanced and standard mode; [Bulwark](https://github.com/TheElevatedOne/bulwark/blob/main/REBUILD.md#usb-modes) confirmed it on the cable with firmware 2.5.5.
+2. Hold **Xbox + Share** for 3 seconds. It switches between Xbox and XInput mode.
+3. Hold **Xbox + M** for about 4 seconds, until the Xbox button blinks twice. It resets the USB identity.
+4. Only if Device Manager shows `3537:1022`: hold **Share + Menu**, which switches that mode. It also resets the active profile's remaps and Shift layer.
+
+Shortcuts 2 and 3 are from GameSir's [manual](https://gamesir.com/support/manuals/gamesir-g7-pro).
+
+If the mode comes back, open GameSir Nexus, set the polling rate to 500 Hz or lower, remove keyboard and mouse bindings from the active profile, and close Nexus.
 
 ## Updates
 
-The app checks for a new release when it starts (about once a day) and offers **Download and install**. You can also run a newer installer over the old one. Your settings and calibration are kept.
+The app checks for a new release once a day while it runs, also from the tray, and offers **Download and install**. You can also run a newer installer over the old one. Your settings and calibration are kept.
 
 ### Uninstalling
 
@@ -148,9 +167,39 @@ I tested G7 InputBridge 1.0.0 on my GameSir G7 Pro White Trimode, firmware 2.5.1
 
 A 1.1.0 test build also works on the same controller.
 
-The G7 Pro Wuchang edition was tested by its contributor, dGstone18, on its receiver (`10A8`) and its cable (`10A7`). That was before my later changes to it; the final 1.1.0 is not checked on that edition yet.
+I tested a 1.2.0 test build on the same controller, now with firmware 2.4.3: buttons, gyro and rumble on the `1004` dock, switching from the dock to the cable and back, pause with View + Menu, and a Windows restart with the bridge on. Not checked on 1.2.0: the `100A` and `106B` receiver identities, and the dock and the cable connected at the same time.
 
-The receiver ID of the G7 Pro Tri-mode Amber Flame (`10C3`) was added from a user report and is not tested on that controller yet.
+The G7 Pro Wuchang edition was tested by its contributor, dGstone18, on its receiver (`10A8`) and its cable (`10A7`). That was before my later changes to it; 1.1.0 and newer are not checked on that edition yet.
+
+The owner of a G7 Pro Tri-mode Amber Flame confirmed that 1.1.1 works on its receiver (`10C3`).
+
+### Supported editions
+
+| Edition | Receiver | Cable | Bridge tested |
+| --- | --- | --- | --- |
+| White | `3537:1004` | `3537:1003` | Yes |
+| Wuchang: Fallen Feathers | `3537:10A8` | `3537:10A7` | By its contributor |
+| Amber Flame (Orange) | `3537:10C3` | `3537:10C2` | By its owner, on the receiver |
+| Dragon's Dogma 2, black and yellow | `3537:106B` | `3537:106A` | Receiver only |
+| Shadow Ember | `3537:109C` | `3537:109B` | Not yet |
+| Golden Ombre | `3537:10BB` | `3537:10BA` | Not yet |
+| Zenless Zone Zero | `3537:105E` | `3537:105D` | Not yet |
+| Sunset Boulevard | `3537:0924` | `3537:0923` | Not yet |
+| Ocean Breeze | `3537:0926` | `3537:0925` | Not yet |
+| Aimlabs | `3537:10DF` | `3537:10DE` | Not yet |
+| Purple | `3537:10C1` | `3537:10BF` | Not yet |
+| Silver | `3537:10F7` | `3537:10F6` | Not yet |
+| Blue | `3537:10FA` | `3537:10F9` | Not yet |
+| Black and red | `3537:0931` | `3537:0930` | Not yet |
+| Black and pink | `3537:092F` | `3537:092E` | Not yet |
+| Gradient Silver | `3537:10E3` | `3537:10E2` | Not yet |
+| Gradient Pink | `3537:1021`, `3537:1085` | `3537:1019`, `3537:107D` by name | Not yet |
+| Gradient Gray | `3537:090C` | `3537:090B` | Not yet |
+| RuLong | `3537:0920` | `3537:091F` | Not yet |
+| MechaBreak | `3537:10CC` | `3537:10CB` | Not yet |
+| Any other G7 Pro | By name | By name | Not yet |
+
+The IDs come from user reports, [PCGamingWiki](https://www.pcgamingwiki.com/wiki/Controller:GameSir_G7), [Deadband](https://github.com/broroeror/deadband) and, from Sunset Boulevard down and for the Amber Flame cable, the device table inside GameSir Nexus 2.6.7. Those names are the ones Nexus uses, so the shop name can differ. An edition outside the list, such as Yakuza: Like a Dragon, is recognized when Windows reports the name `GameSir-G7 Pro` and the compatible ID `USB\MS_COMP_XGIP10`. The G7 Pro 8K is a different controller and is not supported.
 
 Bluetooth is not supported. Other GameSir models are not supported yet. The checks of the original G7 Bridge, up to 1.3.0-rc.2, are in its [VALIDATION.md](https://github.com/link007113/G7Bridge/blob/main/docs/VALIDATION.md).
 

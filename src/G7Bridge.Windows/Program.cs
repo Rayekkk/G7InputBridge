@@ -62,7 +62,15 @@ internal static class Program
             TrayIcons.RenderSheet(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!,Path.GetFileNameWithoutExtension(args[1])+"-tray.png"));
             return 0;
         }
-        using var mutex=new Mutex(false,"Local\\G7InputBridge");
+        Mutex created;
+        try { created=new Mutex(false,"Local\\G7InputBridge"); }
+        catch (UnauthorizedAccessException)
+        {
+            // An instance started as administrator holds it, and this one may not signal its window.
+            if (!trayOnly) System.Windows.MessageBox.Show(UiLanguage.Text("G7 InputBridge is already in the system tray.","G7 InputBridge staat al in het systeemvak."),"G7 InputBridge");
+            return trayOnly?0:1;
+        }
+        using var mutex=created;
         bool owner;
         try { owner=mutex.WaitOne(restart?TimeSpan.FromSeconds(30):TimeSpan.Zero); }
         catch (AbandonedMutexException) { owner=true; } // the previous instance ended without releasing it

@@ -67,14 +67,14 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         WindowNote.Text=L.Text("The bridge keeps working while the window is hidden; open it again from the tray icon.","De bridge blijft werken als het venster verborgen is; open het weer via het systeemvakpictogram.");
         UpdatesHeading.Text=L.Text("Updates","Updates");
         VersionText.Text=string.Format(L.Text("Installed version: {0}","Geïnstalleerde versie: {0}"),Updater.Current.ToString(3));
-        CheckAtStart.Content=L.Text("Check for updates when the app starts (once a day)","Bij het starten op updates controleren (eenmaal per dag)");
+        CheckAtStart.Content=L.Text("Check for updates once a day","Eenmaal per dag op updates controleren");
         CheckNow.Content=L.Text("Check now","Nu controleren");
         Install.Content=L.Text("Download and install","Downloaden en installeren");
         UpdateNote.Text=string.Format(L.Text("Updates come from the GitHub releases of {0}. The installer is checked against the published SHA-256 before it starts.","Updates komen uit de GitHub-releases van {0}. De installer wordt vóór het starten gecontroleerd met de gepubliceerde SHA-256."),UpdateCheck.Repository);
         DiagnosticsHeading.Text=L.Text("Diagnostics","Diagnose");
         Save.Content=L.Text("Save diagnostics","Diagnose opslaan");
         OpenLogs.Content=L.Text("Open log folder","Logmap openen");
-        DiagnosticsNote.Text=L.Text("Diagnostics contain device identifiers and recent service messages; review them before sharing.","De diagnose bevat apparaat-ID's en recente dienstberichten; bekijk die voordat je ze deelt.");
+        DiagnosticsNote.Text=L.Text("Diagnostics contain device identifiers, file paths and recent service messages; review them before sharing.","De diagnose bevat apparaat-ID's, bestandspaden en recente dienstberichten; bekijk die voordat je ze deelt.");
         AboutHeading.Text=L.Text("About","Over");
         About.Inlines.Add(new Run($"G7 InputBridge {Updater.Current.ToString(3)} · Rayek · "));
         var link=new Hyperlink(new Run("GitHub")){NavigateUri=new Uri("https://github.com/"+UpdateCheck.Repository)};
@@ -156,7 +156,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
             int index=Array.IndexOf(VibrationLevels,VibrationLevels.MinBy(level=>Math.Abs(level-percent)));
             if(Vibration.SelectedIndex!=index){syncing=true;Vibration.SelectedIndex=index;syncing=false;}
         }
-        if(main.AvailableUpdate is { } latest && release is null)ShowRelease(latest);
+        if(main.AvailableUpdate is { } latest && latest!=release && !busy)ShowRelease(latest);
         RefreshPad(main.Pad);
         RefreshCalibration(main.GyroCalibration);
     }
@@ -214,8 +214,9 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         syncing=false;
     }
     private static void Select(ComboBox box,int index){if(!box.IsDropDownOpen && box.SelectedIndex!=index)box.SelectedIndex=index;}
-    private void SyncAutostart()
+    internal void SyncAutostart()
     {
+        if(preview)return;
         try {AutostartBox.IsChecked=Autostart.Enabled;AutostartBox.IsEnabled=Autostart.Available;}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) {AutostartBox.IsEnabled=false;}
         if(!AutostartBox.IsEnabled)AutostartNote.Text=L.Text("Start with Windows is only available for the installed app.","Starten met Windows kan alleen voor de geïnstalleerde app.");
@@ -257,7 +258,7 @@ public partial class SettingsPanel : System.Windows.Controls.UserControl
         busy=true;Install.IsEnabled=CheckNow.IsEnabled=false;
         try {
             var progress=new Progress<double>(f=>UpdateStatus.Text=string.Format(L.Text("Downloading… {0:0}%","Downloaden… {0:0}%"),f*100));
-            using var cancel=new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            using var cancel=new CancellationTokenSource(TimeSpan.FromMinutes(60));
             string installer=await Updater.DownloadAsync(release,progress,cancel.Token);
             UpdateStatus.Text=L.Text("Starting the installer…","Installer starten…");
             main.InstallAndExit(installer);

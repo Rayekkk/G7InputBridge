@@ -4,12 +4,10 @@ namespace G7Bridge.Core;
 // XInput/GIP children (IG_); interface children (MI_) exist without a controller.
 public static class ReceiverPresence
 {
-    private static string Root(ushort product)=>$@"USB\VID_{G7DeviceCatalog.Vendor:X4}&PID_{product:X4}\";
-    private static readonly string[] SessionRoots=G7DeviceCatalog.SessionProducts.Select(Root).ToArray();
-    private static readonly string[] Roots=[Root(G7DeviceCatalog.XInputProduct),..SessionRoots];
-    public static bool IsReceiverRoot(string instanceId)=>Roots.Any(root=>instanceId.StartsWith(root,StringComparison.OrdinalIgnoreCase));
-    // The paired hiding rule lists the 106B session identity's children; it does not cover 100A.
-    public static bool IsSessionRoot(string instanceId)=>SessionRoots.Any(root=>instanceId.StartsWith(root,StringComparison.OrdinalIgnoreCase));
+    public static bool IsReceiverRoot(string instanceId)=>G7DeviceCatalog.RootProduct(instanceId) is {} product && G7DeviceCatalog.IsSupported(G7DeviceCatalog.Vendor,product);
+    // For a root ReceiverScanner accepted, which can be an unlisted edition: every one except 100A is a GIP session.
+    // The paired hiding rule lists the session identity's children; it does not cover 100A.
+    public static bool IsSessionRoot(string instanceId)=>G7DeviceCatalog.RootProduct(instanceId) is {} product && product!=G7DeviceCatalog.XInputProduct;
     // Several GameSir roots (a dock next to the cabled controller): keep the ones with a controller,
     // unless none has one. A 100A dock can keep a stale &IG_ child, so with several connected the single
     // session root (the cabled controller's real GIP session) wins; anything else stays ambiguous.

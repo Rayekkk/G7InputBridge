@@ -38,7 +38,8 @@ public sealed class GyroRestCalibration
         if (window.Count == 0) windowStart = now;
         window.Add([gx, gy, gz, ax, ay, az]);
         double g = Math.Sqrt((double)ax * ax + (double)ay * ay + (double)az * az) / countsPerG;
-        bool still = g is >= 0.95 and <= 1.05 && Enumerable.Range(0, 3).All(k => Spread(k) <= RangeCounts) &&
+        // Wide on purpose: an accelerometer can be a few percent off at rest, and the spread checks detect movement.
+        bool still = g is >= 0.85 and <= 1.15 && Enumerable.Range(0, 3).All(k => Spread(k) <= RangeCounts) &&
             Enumerable.Range(3, 3).All(k => Spread(k) <= 0.12 * countsPerG);
         if (!still) { window.Clear(); return null; }   // moved or tilted: start the 2 s again
         if (now - windowStart < WindowMilliseconds || window.Count < MinimumSamples) return null;

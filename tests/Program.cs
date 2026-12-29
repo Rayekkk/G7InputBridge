@@ -47,7 +47,42 @@ var tests = new (string Name, Action Body)[] {
             True(G7DeviceCatalog.IsSessionIdentity(0x3537,pid));True(G7DeviceCatalog.IsSupported(0x3537,pid));
             True(!PhysicalHidePolicy.IsSelectedModel($@"USB\VID_3537&PID_{text}0\X"));
         }
-        True(!G7DeviceCatalog.IsSupported(0x3537,0x10A9));
+        True(!G7DeviceCatalog.IsSupported(0x3537,0x10A9));True(!G7DeviceCatalog.IsSupported(0x3537,0x107D));   // also a T7 Pro
+    }),
+    ("Every known G7 Pro edition is a session identity on its receiver and cable",()=>{
+        foreach(var pid in new ushort[]{0x106B,0x106A,0x1004,0x1003,0x109C,0x109B,0x10BB,0x10BA,0x10A8,0x10A7,0x105E,0x105D,
+            0x10C3,0x10C2,0x0924,0x0923,0x0926,0x0925,0x10DF,0x10DE,0x10C1,0x10BF,0x10F7,0x10F6,0x10FA,0x10F9,
+            0x0931,0x0930,0x092F,0x092E,0x10E3,0x10E2,0x1021,0x1019,0x1085,0x090C,0x090B,0x0920,0x091F,0x10CC,0x10CB})
+        {
+            var id=$@"USB\VID_3537&PID_{pid:X4}\000006F9BADF8262";
+            True(ReceiverPresence.IsReceiverRoot(id));True(ReceiverPresence.IsSessionRoot(id));True(PhysicalHidePolicy.IsSelectedModel(id));
+            True(G7DeviceCatalog.IsSessionIdentity(0x3537,pid));True(!G7DeviceCatalog.IsOtherModeRoot(id));
+        }
+    }),
+    ("An unlisted G7 Pro edition is recognized by its USB name and GIP compatible ID, other GameSir models are not",()=>{
+        // Compatible IDs as Windows stores them for 1003 and 1004.
+        string[] gip=[@"USB\MS_COMP_XGIP10",@"USB\Class_FF&SubClass_47&Prot_D0"];
+        True(G7DeviceCatalog.IsG7ProGip("GameSir-G7 Pro",gip));
+        True(!G7DeviceCatalog.IsG7ProGip("GameSir-G7 Pro 8K PC",gip));True(!G7DeviceCatalog.IsG7ProGip("GameSir-G7 SE Controller for Xbox",gip));
+        True(!G7DeviceCatalog.IsG7ProGip(null,gip));
+        True(!G7DeviceCatalog.IsG7ProGip("GameSir-G7 Pro",[@"USB\Class_03&SubClass_00&Prot_00"]));   // 0575 and 6701 use the same name over HID
+        // Its root is a session root, and its stored hiding rule stays recoverable without the device.
+        const string id=@"USB\VID_3537&PID_0999\000006F9BADF8262";
+        True(!ReceiverPresence.IsReceiverRoot(id));True(ReceiverPresence.IsSessionRoot(id));True(PhysicalHidePolicy.IsSelectedModel(id));
+    }),
+    ("A G7 Pro in HID or 1000 Hz XInput mode is reported as a mode, not as a receiver",()=>{
+        foreach(var pid in new[]{"6700","6701","6728","68FF","1022","10A9","109D","105F","106C","10E1","10E4","10F8"})
+        {
+            True(G7DeviceCatalog.IsOtherModeRoot($@"USB\VID_3537&PID_{pid}\1"));True(!ReceiverPresence.IsReceiverRoot($@"USB\VID_3537&PID_{pid}\1"));
+        }
+        True(!G7DeviceCatalog.IsOtherModeRoot(@"USB\VID_3537&PID_6701&MI_00\1"));True(!G7DeviceCatalog.IsOtherModeRoot(@"USB\VID_3537&PID_100A\1"));
+        True(!G7DeviceCatalog.IsOtherModeRoot(@"USB\VID_3537&PID_66FF\1"));True(!G7DeviceCatalog.IsOtherModeRoot(@"USB\VID_3537&PID_6900\1"));
+    }),
+    ("A T4 Kaleid shares ID 1004 but has no GIP, so it is not taken for the white G7 Pro",()=>{
+        const string id=@"USB\VID_3537&PID_1004\1";
+        True(G7DeviceCatalog.IsOtherController(id,[@"USB\Class_FF&SubClass_5D&Prot_01"]));
+        True(!G7DeviceCatalog.IsOtherController(id,[@"USB\MS_COMP_XGIP10"]));
+        True(!G7DeviceCatalog.IsOtherController(@"USB\VID_3537&PID_100A\1",[@"USB\COMPOSITE"]));
     }),
     ("The Amber Flame receiver switches from 100A to its 10C3 session identity",()=>{
         // Reported in issue #5: the receiver leaves 100A for 10C3 after the handshake.
@@ -697,14 +732,14 @@ var tests = new (string Name, Action Body)[] {
         True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{0x0B}));pad.Accept(PadAnswer(0x0C,[2]));
         True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,2,0,0x20,0x11}));
         var block=new byte[]{2,0,0x20,0x11}.Concat(new byte[17]).ToArray();block[4]=75;block[5]=75;block[4+16]=1;pad.Accept(PadAnswer(0x05,block));
-        True(pad.Tick(now+=250)!.SequenceEqual(new byte[]{4,0x20,1,0xF6,4}));pad.Accept(PadAnswer(0x05,[0x20,1,0xF6,4,1,10,1,100]));
         True(!pad.Info.ButtonsChecked);
         var banks=new List<byte>();
         for(var command=pad.Tick(now+=250);command is not null;command=pad.Tick(now+=250)) {
             Equal((byte)4,command[0]);banks.Add(command[1]);
-            pad.Accept(PadAnswer(0x05,command.Skip(1).Concat(new byte[command[4]]).ToArray()));
+            if(command[1]==0x20)True(pad.Info.ButtonsChecked);   // a dock block without an answer cannot cost the button check
+            pad.Accept(PadAnswer(0x05,command[1]==0x20?[0x20,1,0xF6,4,1,10,1,100]:command.Skip(1).Concat(new byte[command[4]]).ToArray()));
         }
-        True(banks.SequenceEqual(new byte[]{2,2,2,2,5,5,5,5,2,2,2}));
+        True(banks.SequenceEqual(new byte[]{2,2,2,2,5,5,5,5,2,0x20,2,2}));
         var info=pad.Info;True(info.ButtonsChecked);Equal(ButtonRace.Standard,info.FastButtons);Equal(PadAccess.Ready,info.Access);Equal("2.4.4",info.Firmware);Equal(2,info.Profile);
         Equal(1,info.ReportRate);Equal(75,info.VibrationLeft);Equal(75,info.VibrationRight);Equal(1,info.DockAuto);Equal(10,info.SleepMinutes);Equal(100,info.DockLight);
     }),
@@ -769,6 +804,15 @@ var tests = new (string Name, Action Body)[] {
         input.Accept(Physical(15),128);Equal(PadButtons.A,input.Demoted);
         True(!input.Snapshot(130,settings).Pad.Buttons.HasFlag(PadButtons.A));
         input.Reset();Equal((PadButtons)0,input.Demoted|input.FastAllowed);
+    }),
+    ("Telemetry that shows a press first is no disagreement, only a lasting difference is", () => {
+        byte[] Windows(ushort buttons){var p=new byte[64];p[0]=0x20;p[3]=14;BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(4),buttons);return p;}
+        byte[] Physical(byte face){var p=TelemetryFrame();p[55]=face;return p;}
+        var input=new InputState();input.Accept(Physical(15),0);input.Accept(Windows(0),2);input.FastAllowed=ButtonRace.Standard;
+        input.Accept(Windows(0),498);input.Accept(Physical(15|0x20),500);Equal((PadButtons)0,input.Demoted);   // A, 4 ms before Windows
+        input.Accept(Windows(16),504);input.Accept(Physical(15|0x20),516);Equal((PadButtons)0,input.Demoted);
+        input.Accept(Windows(0),600);input.Accept(Physical(15|0x20),616);Equal((PadButtons)0,input.Demoted);
+        input.Accept(Windows(0),660);input.Accept(Physical(15|0x20),664);Equal(PadButtons.A,input.Demoted);
     }),
     ("Button timing pairs the same state from both sources and measures which came first", () => {
         var race=new ButtonRace();
@@ -844,6 +888,9 @@ var tests = new (string Name, Action Body)[] {
         var tilted=new GyroRestCalibration();tilted.Start();result=null;t=0;
         for(int i=0;i<1000 && result is null;i++)result=tilted.Sample(0,0,0,0,6000,0,t+=16,8192);   // 0.73 g: not flat
         True(result is {Issue:CalibrationIssue.Timeout});
+        var offset=new GyroRestCalibration();offset.Start();result=null;t=0;
+        for(int i=0;i<200 && result is null;i++)result=offset.Sample(3,0,0,0,8900,0,t+=16,8192);   // 1.09 g at rest: a sensor offset
+        True(result is {Issue:CalibrationIssue.None});
         var drifting=new GyroRestCalibration();drifting.Start();result=null;t=0;
         for(int i=0;i<200 && result is null;i++)result=drifting.Sample(90,0,0,0,8192,0,t+=16,8192);
         True(result is {Issue:CalibrationIssue.BiasTooLarge});
@@ -872,6 +919,14 @@ var tests = new (string Name, Action Body)[] {
         for(int i=0;i<100;i++)meter.Sample(0,-1440,-200,0,8192,0,t+=16);
         for(int i=0;i<80;i++)meter.Sample(0,0,0,0,8192,0,t+=16);
         True(meter.FlatTurn is {Length:3} turn && turn[1] < -2000 && turn[2] < 0);
+    }),
+    ("One odd first sample does not become the turn meter's zero point", () => {
+        var meter=new GyroTurnMeter{Armed=true};long t=0;
+        meter.Sample(0,200,0,0,8192,0,t+=16);
+        for(int i=0;i<60;i++)meter.Sample(0,0,0,0,8192,0,t+=16);
+        for(int i=0;i<100;i++)meter.Sample(0,-1440,-200,0,8192,0,t+=16);
+        for(int i=0;i<80;i++)meter.Sample(0,0,0,0,8192,0,t+=16);
+        True(meter.FlatTurn is {Length:3} turn && turn[1] < -2000);
     }),
     ("Gyro reconstruction and calibration service codes map correctly and never overlap", () => {
         foreach(int ms in ServiceCommands.GyroReconstructionSteps)Equal(ms,ServiceCommands.GyroReconstructionMs(ServiceCommands.GyroReconstructionCommand(ms)));

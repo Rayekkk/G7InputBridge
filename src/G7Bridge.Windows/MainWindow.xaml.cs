@@ -31,6 +31,10 @@ public partial class MainWindow : Window
     private readonly BatteryAlerts batteryAlerts=new();
     private bool busy,closing,closeConfirmed,rumbleBusy,autoHide=true,serviceRunning;
     private string? lastProblem;
+    // The problem came from a start that only took too long: a responding service ends it.
+    private bool startProblem;
+    // A new version found while the tray icon is not there yet is announced once it is.
+    private bool announceUpdate;
     private ServiceSnapshot? last;
     private TrayView? trayView;
     private string pendingAttention="",notifiedAttention="";
@@ -41,6 +45,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         previewMode=!startAutomatically;
+        // WPF centers a window that is taller than the screen with its title bar out of reach (laptops at 150-200 % scaling).
+        if(!previewMode){double room=SystemParameters.WorkArea.Height;MinHeight=Math.Min(MinHeight,room);Height=Math.Min(Height,room);}
         AppIcon.Source=new BitmapImage(new Uri("pack://application:,,,/AppIcon.png"));
         Subtitle.Text=L.Text("GameSir G7 Pro → Steam Input","GameSir G7 Pro → Steam Input");
         Power.Content=L.Text("Turn on","Aanzetten");
@@ -76,7 +82,7 @@ public partial class MainWindow : Window
         // A sign-in start stays in the tray and never asks for elevation by itself.
         if(trayOnly)Dispatcher.BeginInvoke(async()=>await Toggle(true,allowSetup:false));
         else {Show();Dispatcher.BeginInvoke(async()=>await Toggle(true));}
-        Dispatcher.BeginInvoke(async()=>await CheckForUpdateAtStart());
+        Dispatcher.BeginInvoke(async()=>await WatchForUpdates());
     }
 
     // null = not installed. Access denied (installed by another user) is reported separately,
@@ -113,6 +119,8 @@ public partial class MainWindow : Window
             Tone.Good=>"SystemFillColorSuccessBrush",Tone.Critical=>"SystemFillColorCriticalBrush",
             Tone.Caution=>"SystemFillColorCautionBrush",_=>"ControlStrongStrokeColorDefaultBrush"});
     }
+    // ServiceController hides the actual Windows error ("disabled", "access denied") in the inner exception.
+    private static string Reason(Exception ex)=>ex.InnerException is Win32Exception inner?ex.Message+" "+inner.Message:ex.Message;
     private void Attention(string details)=>ShowStatus(L.Text("Attention needed","Aandacht nodig"),details,Tone.Critical);
 
     private async Task Toggle(bool start,bool allowSetup=true)
@@ -141,7 +149,7 @@ public partial class MainWindow : Window
                 if(!start && svc.Status!=ServiceControllerStatus.Stopped){svc.Stop(stopDependentServices:false);svc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(20));}
             });
             if(!start)autoHide=false;
-        } catch(Exception ex){autoHide=false;lastProblem=ex.Message;Attention(ex.Message);}
+        } catch(Exception ex){autoHide=false;startProblem=start;lastProblem=Reason(ex);Attention(lastProblem);}
         finally{busy=false;Power.IsEnabled=true;RefreshStatus();}
     }
 
@@ -164,22 +172,25 @@ public partial class MainWindow : Window
             using(var file=File.Open(ServiceFiles.StatusPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
                 last=JsonSerializer.Deserialize<ServiceSnapshot>(file);
             if(last is null)return;
-            // An earlier start/stop error is history once the bridge is ready again.
-            if(lastProblem is not null){if(Ready)lastProblem=null;else{Attention(lastProblem);return;}}
             Pause.IsEnabled=ServiceLive;
             Pause.Content=last.Paused?L.Text("Resume","Hervatten"):L.Text("Pause","Pauzeren");
+            // An earlier start/stop error is history once the bridge is ready again.
+            if(lastProblem is not null){if(Ready || startProblem && Current)lastProblem=null;else{Attention(lastProblem);return;}}
             if(Environment.TickCount64>=nextSteamCheck){nextSteamCheck=Environment.TickCount64+2000;steamRunning=SteamRunning();}
             if(last.Paused && Current)ShowStatus(L.Text("Paused","Gepauzeerd"),L.Text("The controller works directly in games, without Steam Input. Resume here, from the tray menu, or hold View + Menu for 2 s.","De controller werkt direct in games, zonder Steam Input. Hervat hier, via het systeemvakmenu of houd View + Menu 2 s ingedrukt."),Tone.Neutral);
             else if(Ready && !steamRunning)ShowStatus(L.Text("Ready, start Steam","Klaar, start Steam"),L.Text("Steam is not running. The virtual controller works through Steam Input, so start Steam to play.","Steam draait niet. De virtuele controller werkt via Steam Input, dus start Steam om te spelen."),Tone.Caution);
             else if(Ready)ShowStatus(L.Text("Ready to play","Klaar om te spelen"),L.Text("Extra buttons and gyro can be assigned in Steam Input.","Extra knoppen en gyro kun je in Steam Input toewijzen."),Tone.Good);
             else if(!Current)ShowStatus(L.Text("Waiting for the controller service","De controllerdienst reageert nog niet"),L.Text("Connection and gyro activation are handled automatically.","Verbinden en gyrostart worden automatisch afgehandeld."),Tone.Caution);
             else if(last.Connected)ShowStatus(L.Text("Preparing controller…","Controller voorbereiden…"),L.Text("Connection and gyro activation are handled automatically.","Verbinden en gyrostart worden automatisch afgehandeld."),Tone.Caution);
-            else ShowStatus(L.Text("Waiting for the G7 Pro","Wachten op de G7 Pro"),L.Text("Turn on the controller and keep its 2.4 GHz receiver connected.","Zet de controller aan en laat de 2,4GHz-dongle aangesloten."),Tone.Caution);
+            else ShowStatus(L.Text("Waiting for the G7 Pro","Wachten op de G7 Pro"),L.Text("Turn on the controller and keep its 2.4 GHz receiver or USB cable connected. Bluetooth is not supported.","Zet de controller aan en laat de 2,4GHz-dongle of USB-kabel aangesloten. Bluetooth wordt niet ondersteund."),Tone.Caution);
             if(!Ready && !last.Paused && last.Attention.Length!=0) Attention(last.Attention switch {
                 "close-nexus"=>L.Text("Close GameSir Nexus so the bridge can connect.","Sluit GameSir Nexus zodat de bridge verbinding kan maken."),
                 "multiple-controllers"=>L.Text("More than one GameSir receiver or cabled controller was found. Connect only the one you want to use.","Er is meer dan één GameSir-ontvanger of bekabelde controller gevonden. Sluit alleen de gewenste aan."),
                 "driver"=>L.Text("The controller drivers are not ready. Restart Windows after installation. Save diagnostics if this persists.","De controllerdrivers zijn nog niet beschikbaar. Herstart Windows na installatie. Sla de diagnose op als dit blijft gebeuren."),
-                "connection"=>L.Text("The bridge could not connect three times, so the physical controller works normally again. Turn the controller off and on to retry.","De bridge kon drie keer geen verbinding maken, dus de fysieke controller werkt weer gewoon. Zet de controller uit en weer aan om het opnieuw te proberen."),
+                "controller-mode"=>L.Text("The G7 Pro is in a mode without gyro and extra buttons. Hold View + X for 3 seconds. If that changes nothing, hold Xbox + Share for 3 seconds.","De G7 Pro staat in een modus zonder gyro en extra knoppen. Houd View + X 3 seconden ingedrukt. Verandert er niets, houd dan Xbox + Share 3 seconden ingedrukt."),
+                "connection"=>L.Text("The bridge could not connect three times, so the physical controller works normally again. Turn the controller off and on to retry. Save diagnostics if this persists.","De bridge kon drie keer geen verbinding maken, dus de fysieke controller werkt weer gewoon. Zet de controller uit en weer aan om het opnieuw te proberen. Sla de diagnose op als dit blijft gebeuren."),
+                "failed"=>L.Text("The bridge cannot connect to the controller. Turn the controller off and on, or reconnect its receiver or cable. Save diagnostics if this persists.","De bridge kan geen verbinding maken met de controller. Zet de controller uit en weer aan of sluit de dongle of kabel opnieuw aan. Sla de diagnose op als dit blijft gebeuren."),
+                "hidhide"=>L.Text("HidHide is set up for another program. In HidHide Configuration Client, turn off the inverse application list, and turn on device hiding or remove the devices listed there.","HidHide is ingesteld voor een ander programma. Zet in HidHide Configuration Client de omgekeerde programmalijst uit, en zet het verbergen van apparaten aan of verwijder de apparaten in de lijst."),
                 _=>L.Text("The virtual controller could not start. Save diagnostics for the error details.","De virtuele controller kon niet starten. Sla de diagnose op voor de foutdetails.")
             });
             // Hiding after the first connection is opt-in (Settings → Window and start-up).
@@ -188,15 +199,18 @@ public partial class MainWindow : Window
         finally {UpdateTray();UpdateReadback();SettingsView.Refresh();}
     }
 
+    // A minimized WPF window still counts as visible.
+    private bool InView=>IsVisible && WindowState!=WindowState.Minimized;
     private void UpdateTray()
     {
         bool current=serviceRunning && Current;
         var view=lastProblem is not null?new TrayView(TrayKind.Attention,null,false):
             TrayView.From(serviceRunning,current,Ready,current?last!.Attention:"",current?last!.Battery:null,current && last!.Charging,current && last!.Paused);
-        if(view!=trayView) {
+        if(view!=trayView || tray is {Added:false}) {
             trayView=view;
             tray?.Update(TrayIcons.CreateHandle(view),view.Tooltip);
         }
+        if(announceUpdate && tray is {Added:true}){announceUpdate=false;if(!InView)Notify("G7 InputBridge",UpdateText.Text);}
         if(batteryAlerts.Observe(current?last!.Battery:null,current && last!.Charging) is not null && last?.Battery is byte battery)
             Notify(string.Format(L.Text("Controller battery at {0}%","Accu van de controller op {0}%"),battery),L.Text("Charge the G7 Pro soon.","Laad de G7 Pro binnenkort op."));
         // A cause that persists for five seconds is announced once while the window is hidden,
@@ -204,7 +218,7 @@ public partial class MainWindow : Window
         string attention=view.Kind==TrayKind.Attention?lastProblem??last?.Attention??"":"";
         if(attention!=pendingAttention){pendingAttention=attention;attentionSince=Environment.TickCount64;}
         if(Ready)notifiedAttention="";
-        else if(attention.Length!=0 && attention!=notifiedAttention && !IsVisible && Environment.TickCount64-attentionSince>=5000) {
+        else if(attention.Length!=0 && attention!=notifiedAttention && !InView && Environment.TickCount64-attentionSince>=5000) {
             notifiedAttention=attention;
             Notify(L.Text("G7 InputBridge needs attention","G7 InputBridge heeft aandacht nodig"),Details.Text);
         }
@@ -231,7 +245,7 @@ public partial class MainWindow : Window
             ()=>_=TogglePause(),Enabled:Current && !busy));
         items.Add(new(serviceRunning?L.Text("Turn off the bridge","Bridge uitzetten"):L.Text("Turn on the bridge","Bridge aanzetten"),()=>_=Toggle(!serviceRunning),Enabled:!busy));
         items.Add(new(L.Text("Settings","Instellingen"),()=>{ShowWindow();ShowPage(settingsPage:true);}));
-        items.Add(new(L.Text("Start with Windows","Starten met Windows"),()=>TrySetAutostart(!autostartOn,this),Enabled:autostartAvailable,Checked:autostartOn));
+        items.Add(new(L.Text("Start with Windows","Starten met Windows"),()=>{TrySetAutostart(!autostartOn,this);SettingsView.SyncAutostart();},Enabled:autostartAvailable,Checked:autostartOn));
         items.Add(TrayMenuItem.Line);
         items.Add(new(L.Text("Exit G7 InputBridge","G7 InputBridge afsluiten"),Close));
         return items;
@@ -284,9 +298,9 @@ public partial class MainWindow : Window
     private async Task SendCommand(int command)
     {
         if(previewMode || closing)return;
-        try {await Task.Run(()=>{using var svc=new ServiceController(ServiceFiles.Name);svc.ExecuteCommand(command);});}
+        try {await Task.Run(()=>{using var svc=new ServiceController(ServiceFiles.Name);svc.ExecuteCommand(command);});lastProblem=null;}
         catch(Exception ex) when(ex is InvalidOperationException or Win32Exception) {
-            lastProblem=L.Text("The bridge did not accept the command. Reinstall G7 InputBridge if this persists: ","De bridge accepteerde de opdracht niet. Installeer G7 InputBridge opnieuw als dit blijft gebeuren: ")+ex.Message;
+            lastProblem=L.Text("The bridge did not accept the command. Reinstall G7 InputBridge if this persists: ","De bridge accepteerde de opdracht niet. Installeer G7 InputBridge opnieuw als dit blijft gebeuren: ")+Reason(ex);startProblem=false;
             Attention(lastProblem);
         }
         RefreshStatus();
@@ -299,20 +313,29 @@ public partial class MainWindow : Window
         SettingsView.Visibility=settingsPage?Visibility.Visible:Visibility.Collapsed;
         PageSwitchIcon.Text=settingsPage?"\uE7FC":"\uE713"; // game controller / gear
         PageSwitchLabel.Text=settingsPage?L.Text("Controller","Controller"):L.Text("Settings","Instellingen");
-        if(settingsPage)SettingsView.Refresh();
+        System.Windows.Automation.AutomationProperties.SetName(PageSwitch,PageSwitchLabel.Text);
+        if(settingsPage){SettingsView.SyncAutostart();SettingsView.Refresh();}
     }
 
-    // Startup check, at most once a day and only if the user keeps it enabled.
-    private async Task CheckForUpdateAtStart()
+    // At most one successful check a day and only if the user keeps it enabled. The app can stay in the tray for weeks,
+    // and right after sign-in the network is often not up yet.
+    private async Task WatchForUpdates()
     {
-        var preferences=AppPreferences.Load();
-        if(!preferences.CheckAtStart || DateTimeOffset.Now-preferences.LastCheck<TimeSpan.FromHours(20))return;
-        try {
-            using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var release=await Updater.LatestAsync(cancel.Token);
-            AppPreferences.Update(p=>p.LastCheck=DateTimeOffset.Now);
-            if(release is not null && UpdateCheck.IsNewer(Updater.Current,release.Version))ShowUpdate(release);
-        } catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or JsonException) { /* offline: try next start */ }
+        while(!closing) {
+            var wait=TimeSpan.FromHours(1);
+            var preferences=AppPreferences.Load();
+            if(preferences.CheckAtStart && (DateTimeOffset.Now-preferences.LastCheck).Duration()>=TimeSpan.FromHours(20))
+                try {
+                    using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    var release=await Updater.LatestAsync(cancel.Token);
+                    AppPreferences.Update(p=>p.LastCheck=DateTimeOffset.Now);
+                    if(release is not null && UpdateCheck.IsNewer(Updater.Current,release.Version)) {
+                        if(AvailableUpdate?.Version!=release.Version)announceUpdate=true;
+                        ShowUpdate(release);
+                    }
+                } catch(Exception ex) when(ex is System.Net.Http.HttpRequestException or OperationCanceledException or JsonException) {wait=TimeSpan.FromMinutes(5);}
+            await Task.Delay(wait);
+        }
     }
     internal void ShowUpdate(ReleaseInfo release)
     {
@@ -337,10 +360,24 @@ public partial class MainWindow : Window
     {
         var save=new Microsoft.Win32.SaveFileDialog{FileName=L.Text("G7InputBridge-diagnostics.json","G7InputBridge-diagnose.json"),Filter=L.Text("Diagnostics|*.json","Diagnose|*.json")};
         if(save.ShowDialog(owner)!=true)return;
-        try {File.WriteAllText(save.FileName,JsonSerializer.Serialize(new{Service=last,VirtualController=controller?.Observation},new JsonSerializerOptions{WriteIndented=true}));}
+        try {File.WriteAllText(save.FileName,JsonSerializer.Serialize(new{
+            Version=Updater.Current.ToString(3),Windows=Environment.OSVersion.VersionString,ServiceState=GetState()?.ToString()??(accessDenied?"access denied":"not installed"),
+            Problem=lastProblem,Shown=Details.Text,Devices=ReceiverScanner.Describe(),Service=last,VirtualController=controller?.Observation,
+            ServiceLog=LastLines("service.log",200),SetupError=LastLines("setup-error.txt",40)},
+            new JsonSerializerOptions{WriteIndented=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping}));}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
             System.Windows.MessageBox.Show(owner,L.Text("Diagnostics could not be saved: ","De diagnose kon niet worden opgeslagen: ")+ex.Message,"G7 InputBridge");
         }
+    }
+
+    // One unreadable file must not cost the rest of the diagnostics.
+    private static string[] LastLines(string name,int count)
+    {
+        try {
+            using var file=new StreamReader(File.Open(Path.Combine(ServiceFiles.DirectoryPath,name),FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete));
+            return file.ReadToEnd().Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).TakeLast(count).ToArray();
+        } catch(Exception ex) when(ex is FileNotFoundException or DirectoryNotFoundException) {return [];}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {return [ex.Message];}
     }
 
     private void OnSessionEnding(object? sender,SessionEndingCancelEventArgs e)
@@ -367,7 +404,7 @@ public partial class MainWindow : Window
                 if(state!=ServiceControllerStatus.StopPending)svc.Stop(stopDependentServices:false);
                 svc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(20));
             });
-        } catch(Exception ex){System.Windows.MessageBox.Show(this,L.Text("The service could not be stopped cleanly: ","De dienst kon niet netjes worden gestopt: ")+ex.Message,"G7 InputBridge");}
+        } catch(Exception ex){System.Windows.MessageBox.Show(this,L.Text("The service could not be stopped cleanly: ","De dienst kon niet netjes worden gestopt: ")+Reason(ex),"G7 InputBridge");}
         try {if(controller is not null)await controller.StopAsync();} catch(Exception) { /* read-back monitor only */ }
         finally{
             tray?.Dispose();if(menuBitmap!=IntPtr.Zero)DeleteObject(menuBitmap);

@@ -29,21 +29,26 @@ public sealed class InputState
     public PadButtons Fast=>FastAllowed&~Demoted&ButtonRace.Standard;
     // Windows leads telemetry by at most about 16 ms; a disagreement this old is a remap.
     public const long FastCheckMilliseconds=50;
-    private PadButtons windowsButtons;
-    private readonly long[] windowsChangedAt=new long[32];
+    private PadButtons windowsButtons,physicalButtons;
+    // Last change on either side: the G7 can also report a press in telemetry first, and that lead is no disagreement.
+    private readonly long[] changedAt=new long[32];
+    private void Stamp(PadButtons changed,long milliseconds)
+    {
+        for(int bit=0;bit<32;bit++)if(((uint)changed&(1u<<bit))!=0)changedAt[bit]=milliseconds;
+    }
     public void Accept(ReadOnlySpan<byte> packet,long milliseconds)
     {
         if(G7Protocol.TryTelemetry(packet,out var t)) {
             telemetry=t;telemetryTime=milliseconds;
+            Stamp(t!.LowResolutionPad.Buttons^physicalButtons,milliseconds);physicalButtons=t.LowResolutionPad.Buttons;
             if(gamepad is not null && milliseconds-gamepadTime<=150) {
-                var differing=(windowsButtons^t!.LowResolutionPad.Buttons)&Fast;
+                var differing=(windowsButtons^physicalButtons)&Fast;
                 for(int bit=0;bit<32;bit++)
-                    if(((uint)differing&(1u<<bit))!=0 && milliseconds-windowsChangedAt[bit]>=FastCheckMilliseconds)Demoted|=(PadButtons)(1u<<bit);
+                    if(((uint)differing&(1u<<bit))!=0 && milliseconds-changedAt[bit]>=FastCheckMilliseconds)Demoted|=(PadButtons)(1u<<bit);
             }
         }
         if(G7Protocol.TryGamepad(packet,out var p)) {
-            var changed=(uint)(p.Buttons^windowsButtons);
-            for(int bit=0;bit<32;bit++)if((changed&(1u<<bit))!=0)windowsChangedAt[bit]=milliseconds;
+            Stamp(p.Buttons^windowsButtons,milliseconds);
             windowsButtons=p.Buttons;gamepad=p;gamepadTime=milliseconds;
         }
     }
@@ -89,7 +94,7 @@ public sealed class InputState
         }
         return new(pad,motion,motionFresh,padFresh,orientation.Value);
     }
-    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();lag.Reset();laggedFrom=null;laggedAt=-1;latestMotion=default;samplePeriod=GyroReconstruction.DefaultRampMilliseconds;FastAllowed=Demoted=0;windowsButtons=0;Array.Clear(windowsChangedAt); }
+    public void Reset() { telemetry=null;gamepad=null;ExpectTelemetry=true;orientation.Reset();lag.Reset();laggedFrom=null;laggedAt=-1;latestMotion=default;samplePeriod=GyroReconstruction.DefaultRampMilliseconds;FastAllowed=Demoted=0;windowsButtons=physicalButtons=0;Array.Clear(changedAt); }
 }
 
 // The G7 sends gyro at 62.5 Hz. Holding each sample gives Steam a 16 ms staircase. The pad's own
@@ -187,7 +192,7 @@ public sealed class ButtonRace
 // physical rotation (e.g. 360 degrees flat on a table) gives the sensor's counts per degree/second.
 public sealed class GyroTurnMeter
 {
-    public const int StillCounts = 60, StillMilliseconds = 1000, MinimumIntegral = 500;
+    public const int StillCounts = 60, StillMilliseconds = 1000, MinimumIntegral = 500, MinimumRestSamples = 30;
     // Below this the gravity direction barely changes (a turn about the vertical).
     public const double MinimumTiltDegrees = 20;
     private readonly double[] bias = new double[3], sum = new double[3], restAccel = new double[3], endAccel = new double[3];
@@ -212,6 +217,8 @@ public sealed class GyroTurnMeter
                 for (int i = 0; i < 3; i++) { double w = 1.0 / Math.Min(restSamples, 200); bias[i] += (g[i] - bias[i]) * w; restAccel[i] += (a[i] - restAccel[i]) * w; }
                 return null;
             }
+            // A turn needs a known rest first; otherwise one odd first sample would be the zero point for good.
+            if (restSamples < MinimumRestSamples) { restSamples = 0; return null; }
             turnStarted = now; stillSince = -1; Array.Clear(sum);
         }
         for (int i = 0; i < 3; i++) sum[i] += (g[i] - bias[i]) * dt;
@@ -222,7 +229,7 @@ public sealed class GyroTurnMeter
         double seconds = (stillSince - turnStarted) / 1000.0;
         turnStarted = -1;
         double[] end = endAccel.Select(v => v / endSamples).ToArray(), before = (double[])restAccel.Clone();
-        end.CopyTo(restAccel, 0); restSamples = 2;   // the new pose is the next turn's start
+        end.CopyTo(restAccel, 0); restSamples = MinimumRestSamples;   // the new pose is the next turn's start
         double size = Length(sum);
         if (sum.Max(Math.Abs) < MinimumIntegral) return null;
         string text = FormattableString.Invariant($"Gyro turn over {seconds:0.0} s: raw integral X {sum[0]:0}, Y {sum[1]:0}, Z {sum[2]:0} count*s (rest bias {bias[0]:0.0}, {bias[1]:0.0}, {bias[2]:0.0}).");

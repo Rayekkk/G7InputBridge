@@ -179,11 +179,11 @@ public sealed class PadConfigurator
         Ask(() => PadProtocol.Query(PadProtocol.FirmwareSelector), d => Info = Info with { Firmware = PadProtocol.Firmware(d) });
         AskProfile();
         AskProfileBlock(null);
-        AskDockBlock(null);
         AskTable(() => Info.Profile, profileTable);
         AskTable(() => PadButtonTables.ShiftBank, shiftTable);
         Ask(() => Info.Profile is >= 1 and <= 4 ? PadProtocol.Read((byte)Info.Profile, PadButtonTables.StickModes, 0x21) : null,
             d => Info = Info with { ButtonsChecked = true, FastButtons = PadButtonTables.Fast(profileTable, shiftTable, dpadSwapped, d[0], d[0x20]) });
+        AskDockBlock(null); // after the button check: an edition whose dock block does not answer keeps its fast buttons
         // Diagnostics only, last so an unanswered read cannot cost the button check above.
         Ask(() => Info.Profile is >= 1 and <= 4 ? PadProtocol.Read((byte)Info.Profile, PadProtocol.MotionAim, PadProtocol.MotionRecordLength) : null,
             d => Info = Info with { MotionAim = Convert.ToHexString(d) });

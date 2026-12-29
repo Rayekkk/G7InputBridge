@@ -135,6 +135,9 @@ int main() {
     check(G7Native::IsSessionRoot(L"USB\\VID_3537&PID_1004\\1") && G7Native::IsSessionRoot(L"usb\\vid_3537&pid_10a7\\1") &&
         !G7Native::IsSessionRoot(L"USB\\VID_3537&PID_1004&IG_00\\1") && !G7Native::IsSessionRoot(L"USB\\VID_3537&PID_100A\\1") && !G7Native::IsSessionRoot(L"USB\\VID_3537&PID_10040\\1"),
         "Only the USB root of a session product counts as a GIP root");
+    check(G7Native::IsG7ProGip(L"GameSir-G7 Pro",L"USB\\Class_FF\0USB\\MS_COMP_XGIP10\0") && !G7Native::IsG7ProGip(L"GameSir-G7 Pro 8K PC",L"USB\\MS_COMP_XGIP10\0") &&
+        !G7Native::IsG7ProGip(L"GameSir-G7 Pro",L"USB\\Class_03\0"),
+        "An unlisted edition needs the exact G7 Pro name and the GIP compatible ID");
     std::cout<<total-failed<<'/'<<total<<" production-component offline tests passed (in-memory provider only).\n";
     return failed?1:0;
 }

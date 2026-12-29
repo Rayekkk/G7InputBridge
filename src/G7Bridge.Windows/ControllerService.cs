@@ -71,7 +71,7 @@ internal static class ServiceFiles
     }
     internal static void SaveConfiguration(ServiceConfiguration config)
     {
-        File.WriteAllText(ConfigurationPath+".new",JsonSerializer.Serialize(config));File.Move(ConfigurationPath+".new",ConfigurationPath,true);
+        PhysicalHideLease.WriteAtomic(ConfigurationPath,JsonSerializer.Serialize(config));
     }
     internal static ServiceConfiguration Configuration()
     {
@@ -84,6 +84,8 @@ internal static class ServiceFiles
         lock(configurationSync) {
             try {return Configuration();}
             catch(FileNotFoundException) { }
+            // Someone deleted the folder: create it again with the rights setup gives it.
+            catch(DirectoryNotFoundException) {Directory.CreateDirectory(DirectoryPath);ServiceSetup.SecureDirectory(DirectoryPath,new SecurityIdentifier("S-1-5-32-545"));}
             catch(JsonException ex) {
                 File.Move(ConfigurationPath,ConfigurationPath+".damaged",true);
                 Log("Damaged service.json moved to service.json.damaged; defaults restored: "+ex.Message);
@@ -131,9 +133,15 @@ internal sealed class ControllerService : ServiceBase
     protected override void OnStop()
     {
         shutdown.Cancel();RequestAdditionalTime(15_000);
-        if(worker is not null && !worker.Wait(12_000))ServiceFiles.Log("Shutdown exceeded the timeout.");
+        if(worker is not null && !worker.Wait(12_000)) {
+            ServiceFiles.Log("Shutdown exceeded the timeout.");
+            // The worker is stuck and this process ends now, so give the physical controller back here.
+            try {PhysicalHideLease.Recover();}
+            catch(Exception ex) {ServiceFiles.Log("Releasing the hiding rule failed: "+ex.Message);}
+        }
     }
-    protected override void OnShutdown()=>OnStop();
+    // Windows sends its shutdown without a pending state, in which RequestAdditionalTime throws; services get about 5 s.
+    protected override void OnShutdown(){shutdown.Cancel();worker?.Wait(4_000);}
     // Pause hands the physical controller back to games without stopping the service;
     // set from the tray app (user-defined service controls) or the View + Menu hold.
     private static volatile bool paused;
@@ -210,14 +218,19 @@ internal sealed class ControllerService : ServiceBase
         // so a controller that turns on is already hidden from other applications.
         PhysicalHideLease? hiding=null;
         var gate=new ConnectionGate();
-        string lastError="";
+        string lastError="",releaseError="";
+        string? lastDevices=null; // null, so an empty list is logged once too
+        // Attempts in a row without motion data; from the third on, the app says so instead of only waiting.
+        int failed=0;
+        // Since when Windows' input API has not reported a controller that Plug and Play shows.
+        long? unreportedSince=null;
         // Nexus, a driver problem or several receivers pause the bridge, so the physical
         // controller is released then. A failed release is retried on the next pass.
         void ReleaseHiding()
         {
             if(hiding is null)return;
-            try {hiding.Dispose();hiding=null;}
-            catch(Exception ex) {if(ex.Message!=lastError){lastError=ex.Message;ServiceFiles.Log("Releasing the hiding rule failed; retrying: "+ex.Message);}}
+            try {hiding.Dispose();hiding=null;releaseError="";}
+            catch(Exception ex) {if(ex.Message!=releaseError){releaseError=ex.Message;ServiceFiles.Log("Releasing the hiding rule failed; retrying: "+ex.Message);}}
         }
         void Ended(GateAction result)
         {
@@ -231,17 +244,22 @@ internal sealed class ControllerService : ServiceBase
             rumblePercent=Math.Clamp(config.RumblePercent,0,100);paused=false;
             gyroReconstructionMs=ServiceCommands.SnapReconstruction(config.GyroReconstructionMs??(int)new BridgeSettings().GyroReconstructionMilliseconds);
             var combo=new HoldCombo(PadButtons.View|PadButtons.Menu,2000);
-            PhysicalHideLease.Recover();
+            if(config.InputOnly)PhysicalHideLease.Recover();
             while(!stop.IsCancellationRequested) {
-                state.Connected=state.TelemetryFresh=state.VirtualController=false;state.Battery=null;state.Charging=false;state.Attention="";
+                state.Connected=state.TelemetryFresh=state.VirtualController=false;state.Battery=null;state.Charging=false;state.Attention=failed>=3?"failed":"";
                 state.Paused=paused;state.RumblePercent=rumblePercent;state.GyroReconstructionMs=gyroReconstructionMs;state.GyroCalibration=new();state.Pad=new();state.FastButtons=0;
                 while(padCommands.TryDequeue(out _)){ } // no session: nothing to apply them to
                 try {
                     if(!config.InputOnly) {
                         try {
+                            // A rule left by an interrupted session. In the loop, because the driver can come up later; first, because the checks
+                            // below can fail for good while the controller is still hidden.
+                            if(hiding is null)PhysicalHideLease.Recover();
                             PhysicalHideLease.CheckAvailable();
                             if(!HIDMaestro.HMContext.IsUsbipBackendAvailable)throw new IOException("The virtual USB driver is missing. Complete G7 InputBridge setup.");
-                        } catch(Exception ex) {ReleaseHiding();state.Phase=ex.Message;state.Attention="driver";ServiceFiles.Publish(state);await Task.Delay(2000,stop);continue;}
+                        } catch(Exception ex) {
+                            if(ex.Message!=lastError){lastError=ex.Message;ServiceFiles.Log("Drivers: "+ex.Message);}
+                            ReleaseHiding();state.Phase=ex.Message;state.Attention=ex is HidHideConflictException?"hidhide":"driver";ServiceFiles.Publish(state);await Task.Delay(2000,stop);continue;}
                     }
                     if(NexusRunning()) {
                         ReleaseHiding();state.Phase="Close GameSir Nexus to use the bridge";state.Attention="close-nexus";ServiceFiles.Publish(state);await Task.Delay(2000,stop);continue;
@@ -258,30 +276,41 @@ internal sealed class ControllerService : ServiceBase
                     }
                     bool present=receivers.Length==1 && receivers[0].ControllerPresent;
                     var action=gate.Next(present,Environment.TickCount64);
-                    if(!present)lastError="";
-                    if(receivers.Length==1)state.Location=receivers[0].Location;
+                    if(!present) {
+                        lastError="";unreportedSince=null;
+                        string seen=string.Join("; ",ReceiverScanner.Describe());
+                        if(seen!=lastDevices){lastDevices=seen;ServiceFiles.Log("Waiting for the controller. GameSir USB devices: "+(seen.Length==0?"none":seen));}
+                    }
+                    state.Location=receivers.Length==1?receivers[0].Location:"";
                     if(!gate.HoldHiding || paused)ReleaseHiding();
                     // Dock <-> cable switch: a lease taken for the other root would fail the new session.
                     else if(hiding is not null && receivers.Length==1 && ReceiverPresence.IsSessionRoot(receivers[0].InstanceId) &&
                         !string.Equals(hiding.Root,receivers[0].InstanceId,StringComparison.OrdinalIgnoreCase))ReleaseHiding();
                     if(gate.HoldHiding && !paused && receivers.Length==1 && !config.InputOnly)hiding??=PhysicalHideLease.BeforeConnection(receivers[0].Location,receivers[0].InstanceId);
                     if(action!=GateAction.Start) {
-                        state.Attention=gate.Released?"connection":"";
-                        state.Phase=gate.Released?"Connection failed three times; the physical controller works normally until it reconnects":"Waiting for the GameSir G7 Pro";
+                        bool otherMode=!present && ReceiverScanner.OtherModePresent();
+                        state.Attention=gate.Released?"connection":otherMode?"controller-mode":"";
+                        state.Phase=gate.Released?"Connection failed three times; the physical controller works normally until it reconnects":
+                            otherMode?"The GameSir G7 Pro is in a mode without the GIP channel":"Waiting for the GameSir G7 Pro";
                         ServiceFiles.Publish(state);await Task.Delay(500,stop);continue;
                     }
                     bool hidingApplies=ReceiverPresence.IsSessionRoot(receivers[0].InstanceId);
                     // GameInput may still be starting right after sign-in, so an enumeration
                     // error gets the same grace period as a controller it does not report yet.
                     ControllerDevice[] devices;
-                    try {devices=GameInputTransport.Enumerate(receivers[0].Location).Where(d=>G7DeviceCatalog.IsSupported(G7DeviceCatalog.Vendor,d.ProductId) && d.PhysicalKey==receivers[0].Location).ToArray();}
-                    catch(Exception) {Ended(gate.NotReported(Environment.TickCount64,hidingApplies));throw;}
+                    try {devices=(await GameInputTransport.EnumerateAsync(receivers[0].Location,receivers[0].InstanceId,stop)??[]).Where(d=>G7DeviceCatalog.IsSupported(G7DeviceCatalog.Vendor,d.ProductId) && d.PhysicalKey==receivers[0].Location).ToArray();}
+                    catch(Exception ex) when(!stop.IsCancellationRequested) {
+                        devices=[];
+                        if(ex.Message!=lastError){lastError=ex.Message;ServiceFiles.Log("Connection: "+ex.Message);}
+                    }
                     if(devices.Length!=1) {
+                        unreportedSince??=Environment.TickCount64;
+                        if(Environment.TickCount64-unreportedSince>=ConnectionGate.ReportGraceMilliseconds)state.Attention="failed";
                         Ended(gate.NotReported(Environment.TickCount64,hidingApplies));
                         state.Phase="Waiting for Windows to report the GameSir G7 Pro";
                         ServiceFiles.Publish(state);await Task.Delay(500,stop);continue;
                     }
-                    var device=devices[0];
+                    var device=devices[0];unreportedSince=null;
                     bool received=false;
                     try {
                         await using var session=new BridgeSession();
@@ -297,9 +326,10 @@ internal sealed class ControllerService : ServiceBase
                                     if(NexusRunning()) {ServiceFiles.Log("GameSir Nexus started; closing the bridge session.");break;}
                                 }
                                 var s=session.Status;
-                                if(s.TelemetryPackets>0)received=true;
+                                if(s.TelemetryPackets>0 && !received){received=true;failed=0;if(state.Attention=="failed")state.Attention="";}
                                 session.RumblePercent=rumblePercent;session.GyroReconstructionMs=gyroReconstructionMs;state.GyroReconstructionMs=gyroReconstructionMs;
-                                while(padCommands.TryDequeue(out int padCommand))ServiceFiles.Log(session.PadCommand(padCommand));
+                                // A setting changed while the previous one is still being saved waits for it instead of being refused.
+                                while(padCommands.TryPeek(out int next) && !(PadCommands.Parse(next) is not null && session.PadBusy) && padCommands.TryDequeue(out int padCommand))ServiceFiles.Log(session.PadCommand(padCommand));
                                 if(session.TakeCalibration() is {} change && !KeepCalibration(change))session.CalibrationNotSaved();
                                 state.GyroCalibration=session.Calibration;
                                 if(gyroDiagnostics && !session.GyroArmed)ServiceFiles.Log(session.PadCommand(ServiceCommands.GyroMeterOn));
@@ -335,6 +365,8 @@ internal sealed class ControllerService : ServiceBase
                                         nextOutputAttempt=started.ElapsedMilliseconds+15000;
                                         state.Phase="Connecting virtual Steam Controller";ServiceFiles.Publish(state);
                                         try {
+                                            // A rule for another edition's root, or one that misses an input instance, is replaced.
+                                            if(hiding is not null && !(string.Equals(hiding.Root,session.NativeInstanceId,StringComparison.OrdinalIgnoreCase) && hiding.CoversCurrentInputs()))ReleaseHiding();
                                             if(hiding is null) {
                                                 hiding=new PhysicalHideLease(session.NativeInstanceId,device.PhysicalKey);
                                                 // First pairing: close and reopen once with the complete hide list
@@ -349,7 +381,7 @@ internal sealed class ControllerService : ServiceBase
                                             if(!startedOutput)nextOutputAttempt=started.ElapsedMilliseconds+1000; // motion gap, not a failure
                                             else {outputError="";state.Attention="";gate.OutputStarted();}
                                         } catch(Exception ex) when(!stop.IsCancellationRequested) {
-                                            outputError="Virtual output: "+ex.Message;state.Attention="output";ServiceFiles.Log(outputError);
+                                            outputError="Virtual output: "+ex.Message;state.Attention=ex is HidHideConflictException?"hidhide":"output";ServiceFiles.Log(outputError);
                                             hiding?.Dispose();hiding=null;state.HiddenInstance="";
                                             // A persistent output error must not hide/unhide the controller forever.
                                             if(gate.OutputFailed()==GateAction.Release) {
@@ -371,11 +403,12 @@ internal sealed class ControllerService : ServiceBase
                     } finally {
                         if(!stop.IsCancellationRequested)Ended(gate.SessionEnded(received,hidingApplies));
                     }
-                    if(received)lastError="";
+                    if(received)lastError="";else failed++;
                     await Task.Delay(2000,stop);
                 } catch(OperationCanceledException) when(stop.IsCancellationRequested) {break;}
                 catch(Exception ex) {
-                    state.Phase=ex.Message;
+                    state.Phase=ex.Message;failed++;
+                    if(ex is HidHideConflictException)state.Attention="hidhide";
                     // A repeated identical failure is logged once, not on every attempt.
                     if(ex.Message!=lastError){lastError=ex.Message;ServiceFiles.Log("Connection: "+ex.Message);}
                     ServiceFiles.Publish(state);await Task.Delay(2000,stop);
@@ -384,7 +417,7 @@ internal sealed class ControllerService : ServiceBase
         } catch(OperationCanceledException) when(stop.IsCancellationRequested) { }
         catch(Exception ex) {ServiceFiles.Log("Service error: "+ex);}
         finally {
-            hiding?.Dispose();
+            ReleaseHiding();
             state.Phase="Stopped";state.Connected=state.TelemetryFresh=state.VirtualController=false;
             state.Attention="";
             ServiceFiles.Log("Service stopped; owned controller session closed.");ServiceFiles.Publish(state);

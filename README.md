@@ -48,12 +48,12 @@ physical controller. Uninstalling stops the service and removes its hiding rules
 | Requirement | Details |
 |---|---|
 | **System** | Windows 11 24H2 or newer, x64 |
-| **Controller** | **GameSir G7 Pro**, also the Wuchang edition, on its 2.4 GHz receiver or its USB cable. Tested on the G7 Pro White Trimode, firmware 2.5.1. Bluetooth and other GameSir models are not supported |
-| **USB identities** | Receivers `3537:106B` and `3537:1004`, cable `3537:1003`, XInput mode `3537:100A`. Wuchang edition: receiver `3537:10A8`, cable `3537:10A7`. Amber Flame: receiver `3537:10C3` (not tested yet) |
+| **Controller** | **GameSir G7 Pro**, any edition except the G7 Pro 8K, on its 2.4 GHz receiver or its USB cable. Tested on the G7 Pro White Trimode, firmware 2.5.1 and 2.4.3. Bluetooth and other GameSir models are not supported |
+| **USB identities** | Every edition has its own: see [Supported editions](docs/GUIDE.md#supported-editions). XInput mode: `3537:100A` |
 | **Steam** | A Steam version with the Steam Controller (2026), and Steam Input enabled for the game |
 | **Installed by Setup** | HidHide, HIDMaestro with usbip-win2, and Microsoft GameInput when it is missing. .NET is bundled |
 
-Not checked yet: the final 1.1.0 on the Wuchang edition. Its contributor tested the support [before my later changes](docs/GUIDE.md#what-was-tested).
+Not checked yet: 1.1.0 and newer on the Wuchang edition. Its contributor tested the support [before my later changes](docs/GUIDE.md#what-was-tested).
 
 ## Installation
 

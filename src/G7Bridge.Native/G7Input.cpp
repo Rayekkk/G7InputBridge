@@ -172,7 +172,7 @@ static void CALLBACK OnReading(GameInputCallbackToken,void* opaque,IGameInputRea
 API HRESULT __cdecl g7_open_v2(const wchar_t* idText,void** handle,G7Info* info,uint32_t* stage) noexcept {
     if(!stage)return E_INVALIDARG;*stage=0;
     if(!idText || !handle || !info)return E_INVALIDARG;
-    *handle=nullptr;
+    *handle=nullptr;*info={};
     try {
         if(wcsncmp(idText,L"GIP:",4)==0) {
             // A dock without its controller can sit next to the cabled controller: pick the selected root.
@@ -181,8 +181,10 @@ API HRESULT __cdecl g7_open_v2(const wchar_t* idText,void** handle,G7Info* info,
             const auto root=std::find_if(roots.begin(),roots.end(),[&](auto const& r){return r.instance==idText+4;});
             if(root==roots.end() || root->location.size()>=512)return HRESULT_FROM_WIN32(ERROR_DUP_NAME);
             auto context=std::make_unique<Context>();context->direct=true;context->product=0x106B;context->directInstance=root->instance;
-            *stage=10;HRESULT hr=G7Native::OpenDirectVendorChannel(context->directInstance.c_str(),context->vendor);if(FAILED(hr))return hr;
-            context->vendorPrepared=true;*info={};info->vendor=0x3537;info->product=0x106B;info->family=1;info->kinds=GameInputKindRawDeviceReport|GameInputKindGamepad;
+            *stage=10;HRESULT hr=G7Native::OpenDirectVendorChannel(context->directInstance.c_str(),context->vendor);
+            // The reason (provider counts, factory error) is lost with the context, so hand it to the log.
+            if(FAILED(hr)){if(context->vendor)G7Native::DescribeVendor(context->vendor,info->reports,512);return hr;}
+            context->vendorPrepared=true;info->vendor=0x3537;info->product=0x106B;info->family=1;info->kinds=GameInputKindRawDeviceReport|GameInputKindGamepad;
             wcscpy_s(info->key,root->location.c_str());wcscpy_s(info->id,idText);wcscpy_s(info->name,L"GameSir G7 Pro directe GIP");wcscpy_s(info->reports,L"GIP IN 10:60 IN 20:32 OUT 0F:1/2");
             *stage=0;*handle=context.release();return S_OK;
         }

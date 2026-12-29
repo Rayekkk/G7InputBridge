@@ -1,14 +1,15 @@
+using System.Text.RegularExpressions;
+
 namespace G7Bridge.Core;
 
 public static class PhysicalHidePolicy
 {
-    private static readonly string[] Prefixes=G7DeviceCatalog.SessionProducts.SelectMany(p=>new[]{$@"USB\VID_{G7DeviceCatalog.Vendor:X4}&PID_{p:X4}",$@"HID\VID_{G7DeviceCatalog.Vendor:X4}&PID_{p:X4}"}).ToArray();
+    // Any GameSir product except 100A: the caller already verified the session, and a stored rule of an
+    // unlisted edition must stay recoverable while that controller is unplugged.
     public static bool IsSelectedModel(string instanceId)
     {
         if(string.IsNullOrWhiteSpace(instanceId) || instanceId.Length>1023 || instanceId.Any(char.IsControl))return false;
-        var id=instanceId.ToUpperInvariant();
-        return Prefixes.Any(prefix=>
-            id.StartsWith(prefix,StringComparison.Ordinal) && id.Length>prefix.Length && id[prefix.Length] is '\\' or '&');
+        return Regex.IsMatch(instanceId,@"^(USB|HID)\\VID_3537&PID_(?!100A)[0-9A-F]{4}[\\&]",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
     }
     public static bool CanActivate(bool active,bool inverted,IEnumerable<string> blocked,string selected)
         =>CanActivate(active,inverted,blocked,selected,[selected]);
